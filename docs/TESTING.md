@@ -22,8 +22,13 @@ Opt-in cases are skipped unless enabled:
 | Variable | Case |
 | --- | --- |
 | `LUNA_FIXTURE_ACCEPTANCE=1` | Launches a developer-built app, mounts a small temporary disk image and checks data through failure and restore. Needs a logged-in session. |
-| `LUNA_LIVE_APP` (with `LUNA_LIVE_BUNDLE_ID`) | Installs, replaces and confirms an authorized converted app in a disposable folder. |
+| `LUNA_LIVE_APP` (optional `LUNA_LIVE_BUNDLE_ID`) | Installs, replaces and confirms an authorized converted app in a disposable folder. |
 | `LUNA_BUNDLED_HELPERS=<Luna.app/Contents/Resources/Helpers>` | Sets up the real included tools in a temporary folder and runs each with `--version`. |
+
+The 0.5.1 tag's hosted run on arm64 macOS with Swift 6.1.2 records 124 passing and four
+skipped cases. The skipped cases were developer-built app continuity, live converted-app placement,
+bundled-tool execution, and the constrained-disk case. The build and fixture smoke check passed
+in that run. See the [CI log](https://github.com/HEARTU2/Luna/actions/runs/46760951297).
 
 ## The interface preview
 
@@ -50,7 +55,7 @@ restore, kills a child process at six points (Swift 6.2 or later), restores by h
 
 | Area | Gap |
 | --- | --- |
-| Real update check | The token path against the private repository needs a token pasted by its owner. The check against a live release has been covered only with sample data and recorded GitHub responses. |
+| Real update check | Fixture and recorded responses cover release discovery and token handling. A live in-app check still needs verification. |
 | Clean host | Installing from the downloaded disk image on a second Mac, macOS 14, and the Gatekeeper dialogs there. |
 | New-host installation | Not possible: Luna can't create an enrollment. |
 | Runtime | Sign-in, entitlements, push, iCloud, storage and data continuity of converted apps, which vary by app. |

@@ -1,6 +1,7 @@
 # Privacy
 
-Luna has no telemetry, crash reporting, advertising or separate Luna account.
+Luna has no telemetry, crash reporting, advertising, or Luna account. The destinations below
+describe requests Luna makes directly and requests made on its behalf by a helper.
 
 ## Network requests
 
@@ -8,10 +9,10 @@ Luna has no telemetry, crash reporting, advertising or separate Luna account.
 | --- | --- |
 | Apple catalog and product pages | Search terms or listing identifiers and storefront. A version check sends installed identifiers to match current versions. |
 | Apple image hosts | Artwork for catalog results. Luna restricts requests to trusted HTTPS hosts. |
-| Apple through the acquisition helper | Account status, user-authorized license requests and downloads. The helper manages its session. |
+| Apple through ipatool | Apple Account sign-in, license requests you initiate, and authorized downloads. ipatool manages credentials and its session. |
 | GitHub helper release endpoints | Only if an included tool can't be set up: a download of the pinned, digest-verified release. Normally nothing is downloaded. |
 | `api.github.com` release listing | Luna's own update check: the repository name, and your read-only token if you saved one. No other identifier is sent. Luna asks again without the token if GitHub refuses it. |
-| `github.com` (your browser) | **Create Token on GitHub…** and **Download Update…** open GitHub pages in your default browser. Luna sends nothing to them. |
+| `github.com` (your browser) | **Create Token on GitHub…** opens a prefilled form with the configured repository owner and permission. **Download Update…** opens the release page. The browser handles any GitHub sign-in. |
 
 Luna uses temporary web sessions for catalog, image and release requests: no cookies, no stored
 credentials, no redirects for release requests. The App Store, Terminal and your browser handle what
@@ -26,7 +27,9 @@ history, compatibility notes and operation receipts. Receipts can include app id
 versions and local recovery paths. Support data is intended for the current local user. The private
 preparation folder also holds verified dependencies and sensitive enrollment material. Temporary
 working copies use a private folder and are removed after work or through stale-folder cleanup.
-Recovery copies remain beside the destination for inspection.
+Recovery copies remain beside the destination for inspection. Keep enrollment, preparation models,
+and recovery artifacts private. Review screenshots for account identifiers, local paths, and app
+names before sharing them.
 
 The **update token**, if you save one, is kept in your login Keychain as `Luna update token` and is
 not written to Luna's own files. The skipped release version and a few update-check preferences are

@@ -23,7 +23,7 @@ repository="$(/usr/libexec/PlistBuddy -c 'Print LunaReleaseRepository' "$plist" 
 [[ -n "$repository" ]] || { printf 'The bundle has no LunaReleaseRepository.\n' >&2; exit 1; }
 codesign --verify --deep --strict "$app"
 # The binary must not carry the name of the account that built it.
-if strings -a "$app/Contents/MacOS/Luna" | grep -Eq "/Users/[A-Za-z0-9._-]+/"; then
+if strings -a "$app/Contents/MacOS/Luna" | grep -E "/Users/[A-Za-z0-9._-]+/" >/dev/null; then
     printf 'The executable records a home folder path. Refusing to package it.\n' >&2
     exit 1
 fi
@@ -99,6 +99,12 @@ mounted="$check"
 [[ -d "$check/Luna.app" && "$(readlink "$check/Applications")" == /Applications && -f "$check/How to Open Luna.rtf" ]] \
     || { printf 'The image is missing an item.\n' >&2; exit 1; }
 codesign --verify --deep --strict "$check/Luna.app"
+resources="$check/Luna.app/Contents/Resources"
+for notice in LICENSE NOTICE.md THIRD_PARTY_NOTICES.md; do
+    cmp "$notice" "$resources/$notice"
+done
+diff -qr LICENSES "$resources/LICENSES"
+(cd "$resources/LICENSES" && shasum -a 256 -c SHA256SUMS >/dev/null)
 # The tools inside the app must still match the pins in the source, and the app's own check must pass.
 "$(swift build --configuration release --arch arm64 --show-bin-path)/luna-inspect" verify-helpers \
     "$check/Luna.app/Contents/Resources/Helpers" >/dev/null

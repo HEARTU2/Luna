@@ -29,7 +29,8 @@ silicon. Read [Architecture](docs/ARCHITECTURE.md) before changing behavior.
 - Never replace or remove an app the user has protected, or change which apps are protected on their
   behalf. The private install registry exists only so converted Mac-layout apps stay visible.
 - Don't claim a behavior works unless it was observed. Keep status text accurate.
-- Don't push, tag, publish or sign in to accounts without the owner's instruction.
+- Obtain maintainer approval before pushing, tagging, publishing, or signing in to an account for
+  project work.
 - Tests must not need an account, an administrator prompt, install apps or touch real app folders.
   A disabled live test may use real converted bytes through `LUNA_LIVE_APP`.
 

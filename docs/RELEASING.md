@@ -1,59 +1,56 @@
 # Releasing Luna
 
-A release is a version tag, a disk image with its checksum, and release notes that Luna shows to
-people who already have it.
+A binary release includes a version tag, disk image and SHA-256 file, release notes, and the
+corresponding Luna source with build scripts. Include the applicable helper sources and their
+checksums. Preserve each component's license. A documentation-only update needs no disk image.
 
-## Before you start
+## Before packaging
 
-- The branch is clean and passes `./scripts/test.sh` and `./scripts/check-private-material.sh`.
-- No Luna operation is running on this Mac (**Operation Manager** is empty).
-- You're signed in with `gh auth status`.
+- Verify [distribution requirements](DISTRIBUTION.md) and the
+  [third-party inventory](../THIRD_PARTY_NOTICES.md) for the exact binaries. Resolve open
+  redistribution and source-availability questions for the intended release.
+- Confirm the reviewed tree is free of private material. Review Git history, tags, screenshots,
+  CI logs, and older assets separately from the current tree.
+- Check Operation Manager for active installs or replacements and let them finish.
+  Keep a verified copy of the currently installed Luna available before any local deployment.
 
-## Steps
+## Build and review
 
-1. **Version.** Set `CFBundleShortVersionString` (for example `0.5.1`) and raise `CFBundleVersion` in
-   `Sources/LunaApp/Info.plist`. Luna compares tags and its own version by semantic versioning, so a
-   version must go up.
-2. **Changelog.** Add a section to [CHANGELOG.md](../CHANGELOG.md) and write
-   `docs/releases/<version>.md`, which becomes the release notes. Put the changes first, then a line
-   containing only `<!-- install -->`, then installation text. Luna's update alert shows only what
-   comes before that line.
-3. **Test and package.**
+1. For a new binary release, update `CFBundleShortVersionString` and `CFBundleVersion` in
+   `Sources/LunaApp/Info.plist`. Luna compares the semantic version to the release tag.
+2. Add a [changelog](../CHANGELOG.md) entry and `docs/releases/<version>.md`. Place the changes
+   before a line containing only `<!-- install -->`. Luna shows the text before that marker in
+   its update alert.
+3. Run the existing checks and build the image.
 
    ```sh
+   ./scripts/check-private-material.sh
    ./scripts/test.sh
    ./scripts/package-release.sh
    ```
 
-   The script builds (downloading and verifying the two included tools if they aren't cached), refuses an
-   executable that records a home folder path, lays out the installer
-   window, writes `dist/release/Luna-<version>.dmg` and its `.sha256`, then reopens the image to check it, including
-   that the tools inside still match their pins.
-   It needs a logged-in desktop; macOS may ask once to let your terminal control Finder. Use
-   `--no-layout` on a machine without one.
-4. **Check the image.** Open it. The window should show the arrow, the three steps and the help file.
-   Copy Luna out, mark it as downloaded and confirm macOS asks for approval:
+   Use `--no-layout` if no Finder session is available for package creation. The script writes the
+   DMG and checksum to `dist/release/`, reopens the image, and checks the app signature,
+   executable, build number, and helper pins.
+4. Inspect the final image and compare it to the build. Verify the DMG layout, help file, signature,
+   bundle identifier, exact helper digests, and the approved license and notice material.
+   Check metadata and embedded paths in the app and archive. Confirm that the selected source
+   availability mechanism is accessible to recipients. The Luna source archive must match the
+   exact release tree. Exclude Git metadata, machine-specific archive ownership, ignored evidence,
+   and helper binary caches.
+5. For first-launch acceptance, verify the download on a clean Apple silicon Mac and follow
+   [Install Luna](INSTALL.md). Use the normal per-app authorization prompt when offered.
+   Record the actual dialog and the macOS version. Keep Gatekeeper and all other protections
+   enabled. Apply the [local deployment convention](../AGENTS.md#local-deployment-convention)
+   for a replacement on a development Mac.
 
-   ```sh
-   xattr -w com.apple.quarantine "0081;00000000;Safari;" /path/to/copy/Luna.app
-   spctl --assess --type execute -vv /path/to/copy/Luna.app   # expected: rejected
-   ```
+## Publish and verify
 
-5. **Tag and publish.**
+With release approval, tag the approved commit and upload the verified DMG and checksum
+alongside the approved notes and any required accompanying material. Download the uploaded
+assets and compare their SHA-256 values with the local verified copies. Check the release version
+and repository visibility. Record any in-app release check and clean-host results separately
+from hosted CI. Keep release assets and corresponding source evidence available.
 
-   ```sh
-   git tag -a v0.5.1 -m "Luna 0.5.1"
-   git push origin main v0.5.1
-   gh release create v0.5.1 dist/release/Luna-0.5.1.dmg dist/release/Luna-0.5.1.dmg.sha256 \
-     --title "Luna 0.5.1" --notes-file docs/releases/0.5.1.md
-   ```
-
-   Add the SHA-256 to the notes if you want it beside the text. Hosted CI runs for the tag.
-6. **Verify.** Download the asset from the release page, run `shasum -a 256 -c`, open it and check the
-   version in **Settings › About**. With the previous Luna and a read-only token, check that the alert
-   appears.
-
-## After a release
-
-Deploy the new build on your own Mac by the convention in [AGENTS.md](../AGENTS.md). Keep the
-`dist/release` files until the next release; they aren't committed.
+A repository visibility change is a separate decision from publishing a release to that
+repository. Review the historical distribution surface before changing access.

@@ -1,8 +1,8 @@
 # Luna
 
 Luna is a native Mac app for finding iPhone and iPad apps and installing them on an Apple silicon
-Mac. Search the App Store, choose **Install**, and Luna downloads the app with your own Apple Account
-license, prepares it to run on a Mac, puts it in Applications, opens it and checks the result.
+Mac. Search the App Store, see what is already installed, or prepare an authorized app for
+installation on a Mac with an existing preparation enrollment.
 
 ![Luna's main window with installed apps](docs/screenshots/home-light.png)
 
@@ -12,16 +12,15 @@ license, prepares it to run on a Mac, puts it in Applications, opens it and chec
 
 - **Search** the App Store by name or by pasting a link. Listings show the version, size, price,
   release notes and whether the app is offered on a Mac.
-- **Install** an App Store app or an IPA file you already have. Luna downloads with the existing store
-  license (through [ipatool](https://github.com/majd/ipatool)), prepares the package with
-  [UnfairPlay](https://github.com/DrWhax/unfairplay), signs the result with an ad-hoc signature, installs
-  it into Applications and confirms the installed copy. **Both tools are included in the app** and Luna
-  sets them up the first time it opens, so there is nothing else to download.
+- **Install** a licensed App Store app or an authorized IPA on a Mac with a saved enrollment. Luna
+  uses [ipatool](https://github.com/majd/ipatool) for App Store acquisition and
+  [UnfairPlay](https://github.com/DrWhax/unfairplay) to prepare the package. It places the ad-hoc
+  signed app in Applications and verifies the installed copy. Luna includes both tools.
 - **Update** installed apps one at a time or in a reviewed batch. Luna keeps the previous copy and
   asks a running app to quit; it never forces one closed.
 - **Manage** your library: version, size, a protection switch that stops Luna from replacing or
   removing an app, compatibility notes, and CSV or JSON export.
-- **Recover** from trouble with Operation Manager, which records every step and every retained copy.
+- **Review** recorded operations and retained prior bundles in Operation Manager.
 - **Stay current**: Luna checks GitHub for a newer Luna when it opens and shows what changed. You can
   skip a version you don't want. See [Updating Luna](docs/UPDATING.md).
 
@@ -30,18 +29,19 @@ Luna has no telemetry and no account of its own. See [Privacy](docs/PRIVACY.md).
 ## Requirements
 
 - A Mac with **Apple silicon** running **macOS 14 Sonoma or later**.
-- To install apps: an Apple Account that already has a license for the app, signed in through Luna's
-  setup, and a preparation enrollment saved on that Mac. **Luna cannot create an enrollment**, so a Mac that doesn't already
-  have one can search the App Store and manage the apps it has, but can't install new ones. See
-  [What works on a new Mac](docs/INSTALL.md#what-works-on-a-new-mac).
+- Installation requires a preparation enrollment already saved on the Mac. Store downloads also
+  require an Apple Account session. Individual installs can request a license for a confirmed free
+  app. Paid apps and batch updates require an existing license.
+- **Luna cannot create or replace an enrollment.** A Mac without one can search and manage its
+  library. See [What works on a new Mac](docs/INSTALL.md#what-works-on-a-new-mac).
 
 ## Install
 
-Luna is not signed with an Apple Developer ID and is not notarized, so macOS asks you to approve it
-the first time. This is expected, takes about a minute, and leaves every macOS protection switched on.
+The disk image contains an ad-hoc signed, unnotarized build. macOS can require per-app approval
+before its first launch. Keep macOS protections enabled.
 
 1. Download `Luna-<version>.dmg` and its `.sha256` file from the
-   [Releases](https://github.com/HEARTU2/Luna/releases) page while signed in to GitHub.
+   [Releases](https://github.com/HEARTU2/Luna/releases) page. Sign in if the release requires access.
 2. Check the download: `shasum -a 256 -c Luna-<version>.dmg.sha256` in the folder that holds both.
 3. Open the disk image and drag **Luna** onto **Applications**.
 4. Open Luna. When macOS says it could not verify it, choose **Done**, then open
@@ -54,13 +54,14 @@ guide, including macOS 14, is in [Install Luna](docs/INSTALL.md).
 
 ## Updates
 
-Each time Luna opens it checks this repository for a newer release. When there is one, it shows the
-changelog and lets you download it, be reminded later, or skip that version.
+With automatic checks enabled, Luna looks for a newer release when it opens and daily while it
+stays open. The update alert opens the release page in your browser or lets you defer or skip a version.
 
 ![The update alert](docs/screenshots/update-alert.png)
 
-Because this repository is private, Luna needs a read-only token to see its releases. **Settings › Software
-Update** opens GitHub's token page already filled in. [Updating Luna](docs/UPDATING.md) walks through it.
+Public releases are available to the anonymous check. For a private release repository, you can
+save a repository-scoped, read-only token under **Settings › Software Update**.
+See [Updating Luna](docs/UPDATING.md).
 
 ## Documentation
 
@@ -71,11 +72,11 @@ Update** opens GitHub's token page already filled in. [Updating Luna](docs/UPDAT
 | Using Luna | [User guide](docs/USER_GUIDE.md) |
 | Something went wrong | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | What Luna sends and stores | [Privacy](docs/PRIVACY.md) |
-| Reporting a vulnerability | [Security](SECURITY.md) |
+| Reporting a bug or vulnerability | [Issues](https://github.com/HEARTU2/Luna/issues) and [Security](SECURITY.md) |
 | How it is built | [Architecture](docs/ARCHITECTURE.md), [Development](DEVELOPMENT.md), [Contributing](CONTRIBUTING.md), [Testing](docs/TESTING.md) |
 | Making a release | [Releasing](docs/RELEASING.md) |
 | What changed | [Changelog](CHANGELOG.md) |
-| Third-party tools and licenses | [Notices](NOTICE.md) |
+| Project license and third-party licenses | [License](LICENSE), [Notices](NOTICE.md), [Third-party notices](THIRD_PARTY_NOTICES.md) |
 
 ## Build from source
 
@@ -93,16 +94,14 @@ quick build; Luna then downloads them on first use.
 
 ## Status and limits
 
-Luna 0.5.1 is a private release made by one developer. Be clear-eyed about what is and isn't
-established:
-
 - Conversion doesn't make an iPhone app a Mac app. Sign-in, push notifications, iCloud, app groups,
   hardware features and saved data can behave differently, or not work. Test an app before relying on it.
 - Installed apps keep macOS's first-launch approval prompt. Luna never removes quarantine.
 - Power loss during a replacement, VoiceOver speech, notification delivery on every Mac and a
   multi-app batch against real accounts are not tested. See [Testing](docs/TESTING.md).
-- Luna has had a source review and a fix pass, not an independent audit. See the
-  [security review](docs/SECURITY_REVIEW.md).
+- Installation confirmation and process launch are separate checks. Runtime compatibility and
+  sign-in vary by app. Luna and its bundled tools are still awaiting an independent audit.
+  See the [security review](docs/SECURITY_REVIEW.md).
 
 ## Legal
 
@@ -111,7 +110,6 @@ between countries and under Apple's terms. Use Luna only for apps your Apple Acc
 use, keep converted apps to yourself, and don't share them or Luna's saved preparation files. Luna does
 not buy paid apps. See [Distribution](docs/DISTRIBUTION.md) before sharing this project with anyone.
 
-Copyright © 2026 Sam B. HEARTU2. Luna is free software under the GNU General Public License, version 3 or
-later, with no warranty. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Apple, App Store, iPhone,
-iPad and Mac are trademarks of Apple Inc. Luna is an independent project and is not affiliated with or
-endorsed by Apple.
+Luna is licensed under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE),
+[Notices](NOTICE.md), and the [third-party notices](THIRD_PARTY_NOTICES.md) for separate terms.
+Luna is independent of Apple and GitHub.

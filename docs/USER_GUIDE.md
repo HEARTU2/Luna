@@ -16,8 +16,7 @@ prompt in Terminal. Luna reads whether a session exists and reuses it where appr
 
 Luna never asks for administrator access. Creating or replacing the private enrollment is turned off
 because it ran a helper as administrator from a user-writable folder (see
-[security review](SECURITY_REVIEW.md)). A Mac with a saved enrollment keeps working; a Mac without one
-can browse and manage its library but can't install apps. See
+[security review](SECURITY_REVIEW.md)). Installation requires a saved enrollment. A Mac without one can browse and manage its library. See
 [Install Luna](INSTALL.md#what-works-on-a-new-mac).
 
 ## Search and app details
@@ -97,9 +96,10 @@ groups the result of a batch.
 
 ## Updating Luna itself
 
-Luna checks GitHub for a newer Luna each time it opens and shows what changed. You can download it,
-be reminded later, or skip that version. **Settings › Software Update** holds the switches and the
-read-only token a private repository needs. See [Updating Luna](UPDATING.md).
+With automatic checks enabled, Luna checks GitHub when it opens and daily while it stays open.
+You can open the release page, be reminded later, or skip a version. **Settings › Software Update**
+holds the update controls and optional token for a repository that requires access.
+See [Updating Luna](UPDATING.md).
 
 See [Troubleshooting](TROUBLESHOOTING.md) for error and recovery guidance.
 

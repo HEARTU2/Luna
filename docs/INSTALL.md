@@ -8,27 +8,26 @@
 
 ## Why macOS asks you to approve Luna
 
-Apple only skips its first-launch check for apps signed with a paid Developer ID and notarized by
-Apple. Luna is neither. It carries an ad-hoc signature, which proves the files haven't changed since
-they were built but doesn't say who built them. So macOS stops Luna the first time and asks you to
-approve it. It asks once for each copy of Luna you install.
+Luna is ad-hoc signed and unnotarized. The signature lets macOS check the bundle's signed contents.
+Publisher identity is unverified, so macOS may ask you to approve a verified copy the first time
+you open it.
 
 You approve Luna with a normal macOS control. You never need to turn off Gatekeeper, System Integrity
 Protection or any other protection, and Luna doesn't ask you to.
 
 ## Download from GitHub
 
-This repository is private, so sign in to GitHub in your browser with an account that has access.
+Sign in to GitHub in your browser if the release requires access.
 
 1. Open the repository's **Releases** page and choose the newest release.
 2. Under **Assets**, download `Luna-<version>.dmg` and `Luna-<version>.dmg.sha256`.
 3. Open Terminal, go to the folder that holds both files and run:
 
    ```sh
-   shasum -a 256 -c Luna-0.5.1.dmg.sha256
+   shasum -a 256 -c Luna-0.5.2.dmg.sha256
    ```
 
-   It prints `Luna-0.5.1.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
+   It prints `Luna-0.5.2.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
    both files and download them again.
 
 ## Install
@@ -61,8 +60,7 @@ for Sequoia also work.
 ### If macOS says something else
 
 - **"Luna is damaged and can't be opened"** or a malware warning: don't override it. Move Luna to the
-  Trash, download it again and compare the checksum as above. The checksum is the proof that the file
-  is the one that was published.
+  Trash and check for a trusted download. A checksum confirms a match with the expected file.
 - **No Open Anyway button**: open Luna once more, then go straight to Privacy & Security.
 - **Luna opens and closes at once**: another Luna may already be running. Luna runs one copy at a time.
 
@@ -103,9 +101,9 @@ Luna dropped enrollment creation after a security review found that it ran a hel
 from a folder any process of yours could write to. A replacement needs a redesign and an independent
 review, which hasn't happened. See [Security review](SECURITY_REVIEW.md).
 
-On a Mac that already has an enrollment, for example the one Luna was developed on, a reinstall or an
-upgrade keeps working. **Never delete** `~/Library/Application Support/Luna/Preparation`: Luna
-can't recreate what it holds.
+A reinstall or update of Luna leaves the saved enrollment in its application support folder.
+Keep `~/Library/Application Support/Luna/Preparation` if you need to install apps. Luna cannot
+recreate the enrollment it holds.
 
 ## Update Luna
 

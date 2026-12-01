@@ -33,7 +33,8 @@ Applications folders, your Keychain, GitHub or an account. Flags:
 | `--recovery` | Add an interrupted replacement to Operation Manager. |
 | `--update` | Answer the update check with a sample newer release, so the alert and settings can be seen. |
 
-The screenshots in `docs/screenshots` come from this preview.
+The app screenshots in `docs/screenshots` come from this preview. The installer screenshot shows the
+packaged DMG window.
 
 ## Making a change
 
@@ -41,7 +42,10 @@ The screenshots in `docs/screenshots` come from this preview.
   transports; they must not need an account, an administrator prompt, the network or the real Keychain.
 - Keep the one installation path described in [AGENTS.md](AGENTS.md).
 - Run `./scripts/test.sh` and `./scripts/check-private-material.sh` before you commit.
-- Don't commit credentials, tokens, enrollment files, models, packages or screenshots of a real account.
+- Keep credentials, tokens, enrollment files, models, licensed packages, and live account screenshots
+  out of the repository.
+- Use the [third-party notices](THIRD_PARTY_NOTICES.md) and
+  [versioned license inventory](LICENSES/README.md) when reviewing a helper release or its linked code.
 
 To replace the installed Luna on your own Mac, follow the deployment convention in
 [AGENTS.md](AGENTS.md): check for active operations, quit Luna normally, keep the old copy, install,

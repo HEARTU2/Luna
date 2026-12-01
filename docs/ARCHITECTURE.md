@@ -12,7 +12,7 @@ from the checked bundled bytes. The build fetches and pins them with `luna-inspe
 | Luna's own updates | `LunaRelease.swift`, `ReleaseToken.swift`, `ReleaseNotes.swift`, `ReleaseMonitor.swift`. Release lookup with a token and an anonymous fallback, token validation and Keychain storage, release-note rendering, and the policy for when to check, alert, skip and notify. |
 | Monitor and setup | `LunaModel.swift`, `PreparationModel.swift`, `LunaNotifications.swift`, `UpdateViews.swift`. Coordinate inventory, UI sheets, local preferences and checks. |
 | Files and identity | `IPAArchive.swift`, `IPAPreflight.swift`, `MachOInspection.swift`, `InstallationPackage.swift`. Validate an authorized package in its private working copy. |
-| Private installation | `AppleAcquisition.swift`, `Helpers.swift`, `UnfairPlay.swift`, `ApplicationInstall.swift`, `InstallationFlow.swift`. Acquire, prepare, stage, verify, place and independently confirm. |
+| Installation | `AppleAcquisition.swift`, `Helpers.swift`, `UnfairPlay.swift`, `ApplicationInstall.swift`, `InstallationFlow.swift`. Acquire, prepare, stage, verify, place and independently confirm. |
 | Inventory and management | `InstalledApps.swift`, `Updates.swift`, `InventoryExport.swift`. Scan known Applications roots, recheck bundle identity, restrict updates and export allowlisted metadata. |
 | Receipts and preferences | `OperationReceipt.swift`, `LocalStore.swift` and `AccountModel.swift`. Store private state. Read interrupted records and recovery artifacts without moving them. |
 
@@ -46,8 +46,14 @@ require user action to install anything.
 through an injectable transport, so tests and the interface preview never reach GitHub. A check
 loads the token from the Keychain once per launch, off the main thread, asks GitHub with it and, if
 GitHub refuses, asks again without it. The result becomes a pending release that the main window
-shows when no sheet, alert or operation is active. Skipping stores one version string in preferences.
-Nothing downloads or installs; the alert opens the release page in the browser.
+shows when no sheet, alert, or operation is active. Automatic checks run at launch and daily while
+Luna is open. Manual checks run on request and can show a skipped release. The monitor stores the
+skipped version in preferences. Switching off automatic checks leaves manual checks available.
+
+The alert opens the release page in the browser. It renders the release body up to the
+`<!-- install -->` marker and offers to defer or skip the version. Luna leaves the download and
+installation to the user. Public releases are available through the same anonymous request used
+when a saved token is absent or refused.
 
 ## Trust boundaries
 

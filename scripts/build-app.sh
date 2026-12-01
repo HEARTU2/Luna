@@ -50,10 +50,11 @@ if [[ -n "${LUNA_RELEASE_REPOSITORY:-}" ]]; then
     fi
     plutil -replace LunaReleaseRepository -string "$LUNA_RELEASE_REPOSITORY" "$app/Contents/Info.plist"
 fi
-install -m 644 LICENSE "$app/Contents/Resources/LICENSE"
-if [[ -f NOTICE.md ]]; then
-    install -m 644 NOTICE.md "$app/Contents/Resources/NOTICE.md"
-fi
+for notice in LICENSE NOTICE.md THIRD_PARTY_NOTICES.md; do
+    install -m 644 "$notice" "$app/Contents/Resources/$notice"
+done
+(cd LICENSES && shasum -a 256 -c SHA256SUMS >/dev/null)
+cp -R LICENSES "$app/Contents/Resources/LICENSES"
 if [[ "$identity" == - ]]; then
     codesign --sign - --timestamp=none "$app"
 else

@@ -5,8 +5,8 @@ downloads or installs an update by itself.
 
 ## What you see
 
-When Luna opens, it checks this repository's releases. If a newer one exists, a window appears with the
-version, the date and what changed.
+With automatic checks enabled, Luna reads the configured repository's releases at launch and daily
+while open. If a newer eligible release exists, a window shows its version, date, and changes.
 
 ![The update alert](screenshots/update-alert.png)
 
@@ -39,9 +39,9 @@ lists and emphasis; links in them aren't clickable.
 
 ## Reading a private repository
 
-GitHub shows a private repository's releases only to someone signed in with access. Luna can't
-sign in, so it uses a **token**: a long random string you make on GitHub that can do very little.
-Without one, Luna asks GitHub the way a stranger would, and a private repository answers "not found".
+Luna can read public releases anonymously. For a private repository you can access, use a
+repository-scoped GitHub token with **Contents: Read-only**. The token goes in Luna's Software
+Update settings.
 
 ### Make the token
 
@@ -81,17 +81,16 @@ you made with the prefilled 366 days expires after a year; make a new one the sa
 | --- | --- |
 | GitHub rejected the saved token | It has expired, been revoked, or was copied incompletely. Make a new one. |
 | The saved token can't read Luna's releases | It exists but lacks read access to this repository's contents. Check the repository and permission on GitHub. |
-| Luna can't see its releases | No token is saved and the repository is private. Add one. |
+| Luna can't see its releases | GitHub did not make the configured repository visible to Luna. If the repository requires access, check your token and its permissions. |
 | This Mac appears to be offline | There is no connection. Nothing is wrong with the token. |
 | The rate limit was reached | GitHub limits anonymous requests. Wait, or add a token, which has a higher limit. |
 
-### Other people
+### Collaborator access
 
-GitHub lets a repository owner make a fine-grained token for their own repositories. Its documentation
-doesn't establish that someone with only collaborator access can make one for a repository that
-belongs to another person's account. Luna also accepts a classic token (starts with `ghp_`), which
-works for that case, but a classic token reaches far more than Luna needs, so Luna warns about it. The
-safer choice is for the owner to make a read-only fine-grained token.
+GitHub may restrict fine-grained tokens for collaborators on repositories owned by another personal
+account. Check the token's repository access in GitHub. Luna accepts classic tokens and displays a
+warning because those tokens can grant broader access. Use a narrowly scoped token when available.
+Keep each token in the account that created it.
 
 ## For maintainers: what the alert shows
 
@@ -100,4 +99,4 @@ Luna reads the release's **notes** (the body text). It shows everything before t
 instructions. Put the changelog first. See [Releasing](RELEASING.md).
 
 Luna compares the release's tag with its own version using semantic versioning. Tags look like
-`v0.5.1`. Drafts are ignored. A tag Luna can't read is ignored.
+`v0.5.2`. Drafts are ignored. A tag Luna can't read is ignored.

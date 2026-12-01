@@ -2,9 +2,9 @@
 
 ## Reporting a problem
 
-Report a vulnerability privately. Use **Report a vulnerability** on this repository's **Security** tab
-if it is enabled, or contact the owner directly. Please don't open a public issue for a security
-problem.
+Report vulnerabilities privately. Use **Report a vulnerability** on the repository's **Security**
+tab if it is available. Otherwise, use a private channel you already have with the maintainer.
+Use [GitHub Issues](https://github.com/HEARTU2/Luna/issues) for non-security bugs.
 
 Include the Luna version (**Settings › About**), your macOS version, the step where it happened and a
 reproduction with credentials, account identifiers, full authentication addresses, app packages and
@@ -27,6 +27,6 @@ Luna is ad-hoc signed and not notarized, which is a different thing from Develop
 
 ## What hasn't been established
 
-Luna has had a source review and a fix pass by its author with an AI coding assistant. It hasn't had an
-independent audit. The third-party tools haven't been audited either. [The security review](docs/SECURITY_REVIEW.md)
-lists what was fixed and what remains, and [Privacy](docs/PRIVACY.md) lists what Luna stores and sends.
+Luna has had a source review and local verification. An independent audit of Luna and its
+bundled tools remains open. See the [security review](docs/SECURITY_REVIEW.md) and
+[Privacy](docs/PRIVACY.md).

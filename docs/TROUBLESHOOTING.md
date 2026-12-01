@@ -14,7 +14,7 @@
 | Installation needs review | Open **Operation Manager** and inspect the status. Refresh Installed Apps and review the destination and any retained copy in Finder. Leave ambiguous copies in place for independent inspection. |
 | A launched app fails to sign in or crashes | Consult its **Get Info > More Actions > Troubleshoot Sign-In…**. A successful launch provides no evidence about sign-in, saved data or long-term compatibility. |
 | Alerts stay off | Check Luna’s permission in macOS System Settings. Scheduled checks run while Luna is open. |
-| "Luna can’t see its releases" | The repository is private and no token is saved. Add a read-only token in **Settings › Software Update**. See [Updating Luna](UPDATING.md). |
+| "Luna can’t see its releases" | Check access to the configured repository. If it requires authorization, review your read-only token in **Settings › Software Update**. See [Updating Luna](UPDATING.md). |
 | "GitHub rejected the saved token" | The token expired, was revoked or was pasted incompletely. Make a new one from the same page. |
 | macOS asks to let Luna use the Keychain after an update | Each ad-hoc build has a new signature. Choose **Always Allow**, or refuse and Luna checks without the token. |
 | No update alert appears | **Check for Luna updates automatically** may be off, the version may be skipped (**Alert Me Again** in Settings), or another sheet is open. **Luna › Check for Luna Updates…** always answers. |

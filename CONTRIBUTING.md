@@ -1,17 +1,19 @@
 # Contributing
 
-This is a private project. If you have access, thank you. Please read
-[Development](DEVELOPMENT.md), [Architecture](docs/ARCHITECTURE.md) and [Testing](docs/TESTING.md).
+Read [Development](DEVELOPMENT.md), [Architecture](docs/ARCHITECTURE.md), and
+[Testing](docs/TESTING.md) before proposing a change.
 
-- Keep the single installation flow and the single-window interface.
-- Write the test first. Test with temporary directories and generated data, never with a real account
-  or a real Applications folder.
-- Use GPL-3.0-or-later compatible code and artwork you have the right to license. Review the notice of
-  a tool before changing a pin; a pin change includes the version, both SHA-256 values and the tests.
-- Describe what you observed separately from what you read in the source or only tested with fixtures.
-- Keep credentials, tokens, enrollment files, recovery copies, packages and logs out of commits,
-  issues and screenshots.
-- Leave every macOS protection enabled. Report suspected security problems privately; see
-  [Security](SECURITY.md).
-
-Before sharing this project with anyone, read [Distribution](docs/DISTRIBUTION.md).
+- Use [GitHub Issues](https://github.com/HEARTU2/Luna/issues) for reproducible bugs and feature
+  requests. For a vulnerability, use the private channel in [Security](SECURITY.md).
+- Contribute only code and artwork you have permission to submit under the
+  [project license](LICENSE). Identify any copied or adapted material and provide its source,
+  version, and license. Preserve upstream notices.
+- Keep the shared installation flow and the single-window interface. Test with temporary
+  directories, synthetic data, and injected transports.
+- Discuss a helper version change before submitting it. Review its redistribution terms and update
+  the archive, binary, and license digests together with the tests.
+- Describe what you observed, including any limits of a synthetic fixture. Include the Luna and
+  macOS versions and a redacted error when relevant.
+- Keep credentials, tokens, account or device identifiers, enrollment files, licensed packages,
+  recovery copies, and personal app inventories out of commits, reports, and screenshots.
+- Keep macOS protections enabled. See [Distribution](docs/DISTRIBUTION.md) for release requirements.
