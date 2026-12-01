@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 # ICON chooses the 1024 pixel source image. SIGN_IDENTITY selects a Developer ID for distribution.
+# LUNA_BUNDLE_HELPERS=0 leaves the preparation tools out (see below).
 icon="${ICON:-Assets/LunaMoon.png}"
 identity="${SIGN_IDENTITY:--}"
 [[ -f "$icon" ]] || { printf 'Icon not found: %s\n' "$icon" >&2; exit 1; }
@@ -27,6 +28,21 @@ install -m 755 "$bin_dir/Luna" "$app/Contents/MacOS/Luna"
 # Debug symbol entries record build folders, which include the account name.
 strip -S "$app/Contents/MacOS/Luna"
 install -m 644 Sources/LunaApp/Info.plist "$app/Contents/Info.plist"
+# The two preparation tools ship inside the app, so a new install needs no download. They come from their
+# official releases and must match the SHA-256 values pinned in the source. LUNA_BUNDLE_HELPERS=0 skips
+# this for a quick development build; Luna then downloads them on first use instead.
+if [[ "${LUNA_BUNDLE_HELPERS:-1}" != 0 ]]; then
+    swift build --configuration release --arch arm64 --product luna-inspect >&2
+    inspect="$bin_dir/luna-inspect"
+    cache="$PWD/.build/helpers-cache"
+    "$inspect" fetch-helpers "$cache" >&2
+    mkdir -p "$app/Contents/Resources/Helpers"
+    for tool in ipatool unfairplay; do
+        install -m 755 "$cache/$tool" "$app/Contents/Resources/Helpers/$tool"
+        install -m 644 "$cache/$tool-LICENSE.txt" "$app/Contents/Resources/Helpers/$tool-LICENSE.txt"
+    done
+    "$inspect" verify-helpers "$app/Contents/Resources/Helpers" >&2
+fi
 if [[ -n "${LUNA_RELEASE_REPOSITORY:-}" ]]; then
     if [[ ! "$LUNA_RELEASE_REPOSITORY" =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]]; then
         printf 'LUNA_RELEASE_REPOSITORY must be a GitHub owner/repository slug.\n' >&2

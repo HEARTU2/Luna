@@ -3,6 +3,10 @@
 ## 0.5.0 (8) · first private release
 
 ### Added
+- **The two preparation tools are included.** `ipatool` 2.8.1 and UnfairPlay 0.4.0 ship inside the app
+  with their MIT licenses, checked against pinned SHA-256 values when the app is built and again before
+  use. Luna sets them up the first time it opens, with no download. Setup still offers **Download** if
+  an included copy can't be used.
 - **Update alerts.** Luna checks this repository for a newer release when it opens and once a day
   while it stays open, and shows the changelog with **Download Update…**, **Remind Me Later** and
   **Don't Tell Me About This Version Again**. It never installs anything itself.
@@ -26,6 +30,8 @@
 - The install sheet reads the installed-app list Luna already has instead of scanning Applications
   while the window draws.
 - The private-material check also rejects GitHub tokens, home-folder paths and personal addresses.
+- Builds with Xcode 16.4 and Swift 6.1, so hosted CI passes: the notification status and the
+  open-after-install step no longer trip the stricter compiler.
 - The published repository starts from a new history. The earlier local history stays with its author.
 
 ### Known limits

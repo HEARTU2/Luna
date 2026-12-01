@@ -13,8 +13,10 @@ license, prepares it to run on a Mac, puts it in Applications, opens it and chec
 - **Search** the App Store by name or by pasting a link. Listings show the version, size, price,
   release notes and whether the app is offered on a Mac.
 - **Install** an App Store app or an IPA file you already have. Luna downloads with the existing store
-  license, prepares the package with [UnfairPlay](https://github.com/DrWhax/unfairplay), signs the
-  result with an ad-hoc signature, installs it into Applications and confirms the installed copy.
+  license (through [ipatool](https://github.com/majd/ipatool)), prepares the package with
+  [UnfairPlay](https://github.com/DrWhax/unfairplay), signs the result with an ad-hoc signature, installs
+  it into Applications and confirms the installed copy. **Both tools are included in the app** and Luna
+  sets them up the first time it opens, so there is nothing else to download.
 - **Update** installed apps one at a time or in a reviewed batch. Luna keeps the previous copy and
   asks a running app to quit; it never forces one closed.
 - **Manage** your library: version, size, a protection switch that stops Luna from replacing or
@@ -28,8 +30,8 @@ Luna has no telemetry and no account of its own. See [Privacy](docs/PRIVACY.md).
 ## Requirements
 
 - A Mac with **Apple silicon** running **macOS 14 Sonoma or later**.
-- To install apps: an Apple Account that already has a license for the app, and a preparation
-  enrollment saved on that Mac. **Luna cannot create an enrollment**, so a Mac that doesn't already
+- To install apps: an Apple Account that already has a license for the app, signed in through Luna's
+  setup, and a preparation enrollment saved on that Mac. **Luna cannot create an enrollment**, so a Mac that doesn't already
   have one can search the App Store and manage the apps it has, but can't install new ones. See
   [What works on a new Mac](docs/INSTALL.md#what-works-on-a-new-mac).
 
@@ -81,9 +83,13 @@ You need Swift 6 and the Xcode command line tools on an Apple silicon Mac.
 
 ```sh
 ./scripts/test.sh              # offline tests, no account needed
-./scripts/build-app.sh         # builds .build/Luna.app with an ad-hoc signature
+./scripts/build-app.sh         # builds .build/Luna.app, ad-hoc signed, with the two tools included
 ./scripts/package-release.sh   # builds dist/release/Luna-<version>.dmg
 ```
+
+The build downloads each included tool once from its official release and refuses any file that doesn't
+match the SHA-256 pinned in the source. `LUNA_BUNDLE_HELPERS=0 ./scripts/build-app.sh` skips them for a
+quick build; Luna then downloads them on first use.
 
 ## Status and limits
 

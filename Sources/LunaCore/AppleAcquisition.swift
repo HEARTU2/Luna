@@ -54,7 +54,7 @@ public struct AppleAcquisition: Sendable {
     public static func locate(selected: URL?, in helpers: URL? = nil) throws -> Self {
         if let helpers {
             do {
-                return Self(executable: try Helpers.find(.ipatool, selected: selected, in: helpers))
+                return Self(executable: try Helpers.prepare(.ipatool, selected: selected, in: helpers))
             } catch let error as HelperError {
                 switch error {
                 case .missing: throw AcquisitionError.missingHelper

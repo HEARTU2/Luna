@@ -25,8 +25,10 @@ people who already have it.
    ./scripts/package-release.sh
    ```
 
-   The script builds, refuses an executable that records a home folder path, lays out the installer
-   window, writes `dist/release/Luna-<version>.dmg` and its `.sha256`, then reopens the image to check it.
+   The script builds (downloading and verifying the two included tools if they aren't cached), refuses an
+   executable that records a home folder path, lays out the installer
+   window, writes `dist/release/Luna-<version>.dmg` and its `.sha256`, then reopens the image to check it, including
+   that the tools inside still match their pins.
    It needs a logged-in desktop; macOS may ask once to let your terminal control Finder. Use
    `--no-layout` on a machine without one.
 4. **Check the image.** Open it. The window should show the arrow, the three steps and the help file.

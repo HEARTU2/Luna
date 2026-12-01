@@ -42,7 +42,7 @@ setup step and don't distribute them. Nothing was deleted.
 | # | Severity | Remaining risk | Release impact |
 | --- | --- | --- | --- |
 | R1 | **Blocker** | The private build exists to decrypt FairPlay-protected apps with a third-party tool. Distributing it or its source raises anti-circumvention and Apple terms questions this review can't clear. | Keep private. Excluded from the candidate. |
-| R2 | Medium | Pinned third-party helpers run unsandboxed with the user's full rights. The pin proves identity, not safety. Neither was audited. | Private build only. |
+| R2 | Medium | Pinned third-party helpers run unsandboxed with the user's full rights. The pin proves identity, not safety. Neither was audited. As of 0.5.0 both ship inside the app. | Private build only. |
 | R3 | Medium | No automatic rollback when confirmation fails after placement. Restore is manual. | Private build only. |
 | R4 | Medium | Retained backups accumulate as hidden bundles, and a reviewed receipt can't be dismissed, so batch updates stay blocked until its file is moved by hand. | Private build only. |
 | R5 | Low | A same-user process can still swap a helper between verification and launch, including in the Terminal sign-in script, where it could capture the account password typed there. Helper search includes Homebrew and `/usr/local` folders. | Private build only. |

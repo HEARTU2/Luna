@@ -16,7 +16,8 @@ private preparation files removed.
   helper as administrator from a folder you could write to; that step was removed.
 - SIP, AMFI, Gatekeeper, FileVault and Secure Boot stay on. Luna never removes quarantine, never
   asks you to switch a protection off, and never force-quits an app.
-- The two tools it downloads are pinned by version and SHA-256, and checked again before every run.
+- The two tools it uses are pinned by version and SHA-256, shipped inside the app, copied to a new
+  private file only after they match, and checked again before every run.
 - It has no telemetry and no account of its own. The update token, if you save one, lives in your
   Keychain and goes only to `api.github.com`.
 - Archives, executables, catalog replies and release notes are treated as untrusted and bounded.

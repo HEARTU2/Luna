@@ -99,6 +99,9 @@ mounted="$check"
 [[ -d "$check/Luna.app" && "$(readlink "$check/Applications")" == /Applications && -f "$check/How to Open Luna.rtf" ]] \
     || { printf 'The image is missing an item.\n' >&2; exit 1; }
 codesign --verify --deep --strict "$check/Luna.app"
+# The tools inside the app must still match the pins in the source, and the app's own check must pass.
+"$(swift build --configuration release --arch arm64 --show-bin-path)/luna-inspect" verify-helpers \
+    "$check/Luna.app/Contents/Resources/Helpers" >/dev/null
 [[ "$(shasum -a 256 < "$check/Luna.app/Contents/MacOS/Luna")" == "$(shasum -a 256 < "$app/Contents/MacOS/Luna")" ]] \
     || { printf 'The packaged executable differs from the build.\n' >&2; exit 1; }
 [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$check/Luna.app/Contents/Info.plist")" == "$build" ]]

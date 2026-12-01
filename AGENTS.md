@@ -17,7 +17,7 @@ silicon. Read [Architecture](docs/ARCHITECTURE.md) before changing behavior.
   (decrypt, then ad-hoc sign a Mac app), install it into Applications and confirm the copy. Do not
   reintroduce a route chooser, a publisher-consent gate or a device-license refusal.
 - The pinned helpers are third-party release binaries verified by SHA-256 (ipatool 2.8.1,
-  UnfairPlay 0.4.0). Update the version, both digests and the tests together. UnfairPlay runs setup,
+  UnfairPlay 0.4.0). Update the version, the digests (archive, binary and license) and the tests together. Both ship inside the app; the build fetches them and `Helpers.prepare` installs a private copy from them. UnfairPlay runs setup,
   decrypt and convert as the user. The enrollment export that ran a helper as administrator was
   removed after the [security review](docs/SECURITY_REVIEW.md). Luna requests no administrator
   access; don't add a privileged path without a reviewed design and the owner's approval.

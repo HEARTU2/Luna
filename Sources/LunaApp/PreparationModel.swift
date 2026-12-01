@@ -11,7 +11,7 @@ enum PreparationError: LocalizedError {
         switch self {
         case .needsAccount: "Connect an Apple Account before installing."
         case .needsEnrollment: "This Mac has no saved enrollment, and Luna can’t create one, so it can’t install apps."
-        case .components: "Luna’s preparation tools aren’t ready."
+        case .components: "Luna couldn’t set up its preparation tools."
         }
     }
 }
@@ -88,10 +88,25 @@ final class PreparationModel {
         await prepare(downloadMissing: false)
     }
 
+    /// Makes the tools that ship inside Luna ready without a download. Cheap when they already are.
+    func setUpIncludedTools() async {
+        guard !isFixture, Self.compatibleMac, task == nil, Helpers.bundledDirectory() != nil else { return }
+        task = Task {
+            defer { task = nil }
+            try? paths.make()
+            await locate(.ipatool)
+            await locate(.unfairplay)
+        }
+        await task?.value
+    }
+
     /// Checks everything, then downloads missing helpers when asked.
     func prepare(downloadMissing: Bool = false) async {
         guard !isFixture, Self.compatibleMac else {
-            tools = [.ipatool: .missing, .unfairplay: .missing]
+            // The preview shows a Mac with Luna's own tools set up, no account and no enrollment.
+            let ready = Self.compatibleMac && isFixture
+            tools = ready ? [.ipatool: .ready(version: Tool.ipatool.version), .unfairplay: .ready(version: Tool.unfairplay.version)]
+                : [.ipatool: .missing, .unfairplay: .missing]
             account = .signedOut
             enrollment = .missing
             return

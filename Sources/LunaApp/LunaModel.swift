@@ -232,6 +232,7 @@ final class LunaModel {
             self.refreshInventory()
         }
         releases.checkAtLaunch()
+        Task { await preparation.setUpIncludedTools() }
         scheduleTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(900))

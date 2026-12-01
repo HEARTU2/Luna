@@ -17,12 +17,13 @@ vetoes, receipt inspection, and Luna's own update check: token validation and re
 then anonymous fallback, one-time notices, skipping a version, release-note rendering, and a refused
 Keychain.
 
-Three opt-in cases are skipped unless enabled:
+Opt-in cases are skipped unless enabled:
 
 | Variable | Case |
 | --- | --- |
 | `LUNA_FIXTURE_ACCEPTANCE=1` | Launches a developer-built app, mounts a small temporary disk image and checks data through failure and restore. Needs a logged-in session. |
 | `LUNA_LIVE_APP` (with `LUNA_LIVE_BUNDLE_ID`) | Installs, replaces and confirms an authorized converted app in a disposable folder. |
+| `LUNA_BUNDLED_HELPERS=<Luna.app/Contents/Resources/Helpers>` | Sets up the real included tools in a temporary folder and runs each with `--version`. |
 
 ## The interface preview
 

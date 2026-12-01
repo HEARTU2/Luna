@@ -9,11 +9,11 @@ public struct HelperTool: Sendable, Equatable {
     public let displayName: String
     public let version: String
     /// File name inside the pinned release archive.
-    let archiveMember: String
+    public let archiveMember: String
     public let archiveDigest: String
     public let binaryDigest: String
 
-    var archiveURL: URL {
+    public var archiveURL: URL {
         switch id {
         case "unfairplay":
             URL(string: "https://github.com/DrWhax/unfairplay/releases/download/v\(version)/unfairplay-v\(version)-darwin-arm64.tar.gz")!
@@ -21,6 +21,26 @@ public struct HelperTool: Sendable, Equatable {
             URL(string: "https://github.com/majd/ipatool/releases/download/v\(version)/ipatool-\(version)-macos-arm64.tar.gz")!
         }
     }
+
+    /// The license the author published for this exact release. Luna ships it beside the tool.
+    public var licenseURL: URL {
+        switch id {
+        case "unfairplay":
+            URL(string: "https://raw.githubusercontent.com/DrWhax/unfairplay/v\(version)/LICENSE")!
+        default:
+            URL(string: "https://raw.githubusercontent.com/majd/ipatool/v\(version)/LICENSE")!
+        }
+    }
+
+    /// SHA-256 of that license text. Both releases publish the same MIT text.
+    public var licenseDigest: String {
+        switch id {
+        case "ipatool", "unfairplay": "3466fcf0483597283e184031a9f1f0d142d7f41004452cf7714182742a503a95"
+        default: ""
+        }
+    }
+
+    public var licenseFileName: String { "\(id)-LICENSE.txt" }
 
     public static let ipatool = HelperTool(
         id: "ipatool",
@@ -41,7 +61,8 @@ public struct HelperTool: Sendable, Equatable {
     )
 }
 
-public enum HelperError: LocalizedError, Equatable {    case missing(String), unverified(String), download(String), install(String)
+public enum HelperError: LocalizedError, Equatable {
+    case missing(String), unverified(String), download(String), install(String)
 
     public var errorDescription: String? {
         switch self {
@@ -56,6 +77,15 @@ public enum HelperError: LocalizedError, Equatable {    case missing(String), un
 /// Downloading, verifying, extracting and locating the pinned helpers.
 public enum Helpers {
     private static let archiveLimit = 150 * 1024 * 1024
+
+    public static let all: [HelperTool] = [.ipatool, .unfairplay]
+
+    /// The folder inside this app that holds the tools shipped with it, if there is one.
+    public static func bundledDirectory(in bundle: Bundle = .main) -> URL? {
+        guard let folder = bundle.resourceURL?.appendingPathComponent("Helpers", isDirectory: true) else { return nil }
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder) && isFolder.boolValue ? folder : nil
+    }
 
     /// Standard places a person may already keep the tools. The private Luna folder is tried first by
     /// callers; these only make an existing installation reusable.
@@ -88,6 +118,98 @@ public enum Helpers {
         }
         throw found ? HelperError.unverified(tool.displayName) : HelperError.missing(tool.displayName)
     }
+
+    /// A verified copy ready to run. When none is found, installs the one that ships inside the app.
+    /// A bad or missing bundled copy leaves the original problem to report.
+    public static func prepare(_ tool: HelperTool, selected: URL?, in directory: URL,
+                               bundled: URL? = Helpers.bundledDirectory()) throws -> URL {
+        do {
+            return try find(tool, selected: selected, in: directory)
+        } catch let problem as HelperError {
+            guard let bundled, let installed = try? installBundled(tool, from: bundled, into: directory) else {
+                throw problem
+            }
+            return installed
+        }
+    }
+
+    /// Checks the tool that ships inside the app against its pin, then writes a new private copy of the
+    /// checked bytes and checks that too. The copy is a new file, so it carries none of the source's
+    /// extended attributes, and it is exactly the file the pin describes.
+    @discardableResult
+    public static func installBundled(_ tool: HelperTool, from bundled: URL, into directory: URL) throws -> URL {
+        guard let source = try? verify(bundled.appendingPathComponent(tool.id), as: tool) else {
+            throw HelperError.unverified(tool.displayName)
+        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        let scratch = directory.appendingPathComponent(".luna-helper-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let copy = scratch.appendingPathComponent(tool.id)
+        guard FileManager.default.createFile(atPath: copy.path, contents: nil, attributes: [.posixPermissions: 0o700]) else {
+            throw HelperError.install(tool.displayName)
+        }
+        do {
+            let input = try FileHandle(forReadingFrom: source)
+            let output = try FileHandle(forWritingTo: copy)
+            defer {
+                try? input.close()
+                try? output.close()
+            }
+            while let chunk = try input.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                try output.write(contentsOf: chunk)
+            }
+        } catch {
+            throw HelperError.install(tool.displayName)
+        }
+        guard let verified = try? verify(copy, as: tool) else { throw HelperError.unverified(tool.displayName) }
+        let destination = directory.appendingPathComponent(tool.id)
+        try? FileManager.default.removeItem(at: destination)
+        do {
+            try FileManager.default.moveItem(at: verified, to: destination)
+        } catch {
+            throw HelperError.install(tool.displayName)
+        }
+        return destination.resolvingSymlinksInPath()
+    }
+
+    /// For building the app: puts the verified tool and its verified license in `directory`.
+    /// A copy already there that still matches its pin is kept.
+    public static func fetchForBundling(_ tool: HelperTool, into directory: URL,
+                                        progress: @escaping @Sendable (Int64) -> Void = { _ in }) async throws {
+        if (try? verify(directory.appendingPathComponent(tool.id), as: tool)) == nil {
+            try await install(tool, into: directory, progress: progress)
+        }
+        let license = directory.appendingPathComponent(tool.licenseFileName)
+        if (try? FileDigest.regularFile(license, limit: licenseLimit))?.hex != tool.licenseDigest {
+            var request = URLRequest(url: tool.licenseURL)
+            request.timeoutInterval = 60
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200, data.count > 0, data.count <= licenseLimit else {
+                throw HelperError.download(tool.displayName)
+            }
+            guard SHA256.hash(data: data).hex == tool.licenseDigest else { throw HelperError.unverified(tool.displayName) }
+            try data.write(to: license, options: .atomic)
+        }
+    }
+
+    /// For checking a finished app: every tool and license in `directory` matches its pin.
+    public static func verifyBundle(in directory: URL) throws {
+        for tool in all {
+            guard (try? verify(directory.appendingPathComponent(tool.id), as: tool)) != nil,
+                  (try? FileDigest.regularFile(directory.appendingPathComponent(tool.licenseFileName),
+                                               limit: licenseLimit))?.hex == tool.licenseDigest else {
+                throw HelperError.unverified(tool.displayName)
+            }
+        }
+    }
+
+    private static let licenseLimit = 64 * 1024
 
     /// Downloads the pinned archive, checks both the archive and the extracted binary, and installs
     /// it with private permissions. There is no fallback to a newer release.

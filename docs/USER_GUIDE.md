@@ -4,7 +4,8 @@
 
 Luna checks for macOS 14 or later on Apple silicon. The setup screen checks the two pinned
 preparation tools, whether an Apple Account session is available and whether this Mac has a saved
-enrollment. Download or select a verified tool from the setup screen. Use **Set Up Later** (or
+enrollment. The two tools are included in Luna and set up by themselves; the setup screen only offers
+**Download** or **Choose…** if that fails. Use **Set Up Later** (or
 **Continue Without Installing** on a Mac with no enrollment) to browse and manage your library first.
 Return through **Help › Luna Setup…** or open **Settings › Apple Account** and **Settings › Installation**.
 

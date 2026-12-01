@@ -140,7 +140,7 @@ struct PreparationView: View {
         switch preparation.tools[tool] {
         case .ready(let version): "Ready · \(version)"
         case .checking: "Checking…"
-        case .missing: "Missing. Download the verified release or choose an existing copy."
+        case .missing: "Not ready. Luna couldn’t set up its included copy. Download the verified release or choose one."
         case .failed(let message): message
         case nil: "Checking…"
         }

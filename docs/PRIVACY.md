@@ -9,7 +9,7 @@ Luna has no telemetry, crash reporting, advertising or separate Luna account.
 | Apple catalog and product pages | Search terms or listing identifiers and storefront. A version check sends installed identifiers to match current versions. |
 | Apple image hosts | Artwork for catalog results. Luna restricts requests to trusted HTTPS hosts. |
 | Apple through the acquisition helper | Account status, user-authorized license requests and downloads. The helper manages its session. |
-| GitHub helper release endpoints | Download of pinned, digest-verified dependencies during setup or installation. |
+| GitHub helper release endpoints | Only if an included tool can't be set up: a download of the pinned, digest-verified release. Normally nothing is downloaded. |
 | `api.github.com` release listing | Luna's own update check: the repository name, and your read-only token if you saved one. No other identifier is sent. Luna asks again without the token if GitHub refuses it. |
 | `github.com` (your browser) | **Create Token on GitHub…** and **Download Update…** open GitHub pages in your default browser. Luna sends nothing to them. |
 

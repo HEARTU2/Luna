@@ -45,7 +45,7 @@ public struct UnfairPlay: Sendable {
     }
 
     public static func locate(selected: URL?, in helpers: URL) throws -> Self {
-        Self(executable: try Helpers.find(.unfairplay, selected: selected, in: helpers))
+        Self(executable: try Helpers.prepare(.unfairplay, selected: selected, in: helpers))
     }
 
     public static func install(into helpers: URL,

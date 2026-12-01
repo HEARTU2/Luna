@@ -19,7 +19,7 @@ struct WelcomeView: View {
             switch self {
             case .welcome: "Find and manage iPhone and iPad apps from a single window."
             case .system: "Luna requires an Apple silicon Mac running macOS 14 or later."
-            case .preparation: "Installing apps needs two verified tools, an Apple Account session and an enrollment already saved on this Mac. Luna can’t create an enrollment, so a Mac without one can search and manage apps but not install them."
+            case .preparation: "Luna sets up its two tools by itself. Installing apps also needs an Apple Account and an enrollment already saved on this Mac, which Luna can’t create."
             case .done: "Search by name or paste an App Store link. Find installed apps and their compatibility information below search."
             }
         }
@@ -256,7 +256,7 @@ private struct PrivacySettings: View {
 
     var body: some View {
         Form {
-            Text("Luna has no analytics or crash reporting. It contacts Apple for search, listing details, artwork and version checks, and GitHub to download the verified preparation tools and to check for Luna updates. Downloads go through ipatool to Apple.")
+            Text("Luna has no analytics or crash reporting. It contacts Apple for search, listing details, artwork and version checks, and GitHub to check for Luna updates. Its two preparation tools are included; Luna downloads one from GitHub only if the included copy can’t be set up. Downloads go through ipatool to Apple.")
                 .font(.callout)
             Text("On this Mac, Luna keeps preferences, the installed-app registry, a history and the private enrollment snapshot and models. History holds app names, identifiers and versions. An update token, if you save one, is kept in your Keychain.")
                 .font(.callout).foregroundStyle(.secondary)

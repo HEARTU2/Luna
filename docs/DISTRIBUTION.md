@@ -14,8 +14,10 @@ repository public, post a download, or give the app to someone else until they'r
 - **Protected content.** Luna prepares App Store packages with a third-party tool that removes their
   copy protection. Whether sharing that is allowed depends on the country, on Apple's terms and on
   the licenses of the apps. This project hasn't had a legal review.
-- **Third-party tools.** Luna downloads `ipatool` and UnfairPlay from their official releases. Neither
-  has been audited. See [Notices](../NOTICE.md).
+- **Third-party tools.** The disk image contains `ipatool` and UnfairPlay, both MIT-licensed, so giving
+  the image to anyone redistributes them. Their license texts travel with them and in
+  [Notices](../NOTICE.md). Neither has been audited, and the protected-content question above applies
+  to UnfairPlay in particular.
 - **Apple materials.** Listing artwork and the product names belong to their owners. Check Apple's
   [Search API terms](https://performance-partners.apple.com/search-api) and
   [marketing guidelines](https://developer.apple.com/app-store/marketing/guidelines/) before showing them

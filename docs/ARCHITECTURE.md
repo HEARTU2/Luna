@@ -2,7 +2,9 @@
 
 Luna is a Swift 6 package with a SwiftUI app, a core library and a metadata CLI. There are no
 third-party Swift dependencies. The installer invokes two pinned, checksum-verified tools
-as separate processes.
+as separate processes. Both ship inside the app (`Contents/Resources/Helpers`); at launch `Helpers.prepare`
+checks the private copy against its pin and, if it isn't there or doesn't match, writes a new private copy
+from the checked bundled bytes. The build fetches and pins them with `luna-inspect fetch-helpers`.
 
 | Area | Sources and responsibilities |
 | --- | --- |

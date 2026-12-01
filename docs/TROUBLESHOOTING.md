@@ -3,7 +3,7 @@
 | Symptom | What to check |
 | --- | --- |
 | macOS won't open Luna the first time | Luna isn't notarized. Follow [Install Luna](INSTALL.md#open-luna-the-first-time): **Done**, then **Open Anyway** in **System Settings › Privacy & Security**. Stop if macOS says damaged or malware. |
-| The setup screen reports a missing or unverified tool | Open **Settings › Installation** and download or choose the pinned tool. Use **Help › Luna Setup…** to revisit the checklist. |
+| The setup screen reports a tool that isn't ready | Luna includes both tools and sets them up itself, so this means the included copy failed its check or the private folder can't be written. Quit and reopen Luna. If it persists, open **Settings › Installation** and choose **Download**, or reinstall Luna from a fresh download whose checksum you've verified. |
 | An account session is missing or expired | Use **Settings › Apple Account** to check or reconnect. Enter credentials only in the helper’s own prompt. |
 | A paid app cannot be downloaded | Check whether the account already owns it and whether the storefront matches the listing. Review the official listing in the App Store. |
 | **No saved enrollment**, or the install buttons explain that installing is off | Luna can't create an enrollment (it ran a helper as administrator and was removed for security). A Mac that never had one can search and manage apps but not install them. Never delete `~/Library/Application Support/Luna/Preparation` on a Mac that has one. |

@@ -40,8 +40,20 @@ struct Inspect {
                     let deployment = platforms.isEmpty ? "unspecified" : platforms.joined(separator: ", ")
                     print("\(slice.architecture)\t\(deployment)\t\(slice.encryption.rawValue)")
                 }
+            case "fetch-helpers" where arguments.count == 2:
+                // Used when building the app: each tool and its license are downloaded, or kept if the
+                // copy already in the folder still matches its pin.
+                let folder = URL(fileURLWithPath: arguments[1], isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                for tool in Helpers.all {
+                    try await Helpers.fetchForBundling(tool, into: folder)
+                    print("\(tool.displayName) \(tool.version)\tverified")
+                }
+            case "verify-helpers" where arguments.count == 2:
+                try Helpers.verifyBundle(in: URL(fileURLWithPath: arguments[1], isDirectory: true))
+                for tool in Helpers.all { print("\(tool.displayName) \(tool.version)\tmatches its pin") }
             default:
-                fail("Usage: luna-inspect inventory | catalog '<name or App Store URL>' | availability '<App Store URL>' | ipa '<IPA file>' | executable '<Mach-O file>'", code: 2)
+                fail("Usage: luna-inspect inventory | catalog '<name or App Store URL>' | availability '<App Store URL>' | ipa '<IPA file>' | executable '<Mach-O file>' | fetch-helpers '<folder>' | verify-helpers '<folder>'", code: 2)
             }
         } catch {
             fail(error.localizedDescription, code: 1)

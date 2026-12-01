@@ -4,7 +4,7 @@
 
 - A Mac with Apple silicon (M1 or later).
 - macOS 14 Sonoma or later. Luna checks this and tells you if the Mac doesn't qualify.
-- About 10 MB for Luna. Apps you install need their own space; Luna warns when a download won't fit.
+- About 60 MB for Luna, which includes its two tools. Apps you install need their own space; Luna warns when a download won't fit.
 
 ## Why macOS asks you to approve Luna
 
@@ -71,15 +71,16 @@ Apple's own description of this approval is at
 
 ## Set up Luna
 
-The first time Luna opens it walks through a short setup. You can skip it and return through
-**Help › Luna Setup…**.
+The first time Luna opens it sets up its tools by itself and walks through a short setup. You can skip
+the walkthrough and return through **Help › Luna Setup…**. The only parts that need you are connecting
+an Apple Account, and an enrollment that must already exist on the Mac.
 
 1. **Check this Mac.** Apple silicon and macOS 14 or later.
 2. **Set up installation**, which has three parts:
 
    | Part | What it is |
    | --- | --- |
-   | Tools | Luna downloads two command line tools from their official GitHub releases, checks each against a built-in SHA-256, and keeps them in a private folder. Choose **Download** for each. |
+   | Tools | `ipatool` and UnfairPlay are inside Luna. The first time it opens, Luna checks each against a SHA-256 built into the app and sets it up in a private folder. You do nothing. If an included copy can't be set up, **Download** fetches the same release from GitHub. |
    | Apple Account | **Connect…** opens `ipatool`'s own sign-in in Terminal. Type your Apple Account and its verification code there, not in Luna. Luna only learns whether a session exists. |
    | Enrollment | A private file saved on this Mac that preparation needs. Luna can use one that exists. It can't create one. |
 

@@ -5,13 +5,20 @@ with macOS 14 or later and Swift 6, and uses only the platform SDK and Swift Pac
 
 ```sh
 ./scripts/test.sh                       # offline tests
-./scripts/build-app.sh                  # .build/Luna.app, ad-hoc signed
+./scripts/build-app.sh                  # .build/Luna.app, ad-hoc signed, tools included
+LUNA_BUNDLE_HELPERS=0 ./scripts/build-app.sh   # quick build without the two tools
 ./scripts/package-release.sh            # dist/release/Luna-<version>.dmg and its checksum
 ./scripts/prepare-ui-fixture.sh         # sample-data preview, prints its folder
 ./scripts/check-private-material.sh     # scans tracked files for secrets, paths and personal addresses
 ```
 
 `scripts/test.sh` works with the command line tools or Xcode.
+
+`build-app.sh` downloads `ipatool` and UnfairPlay once into `.build/helpers-cache`, from the URLs and
+against the SHA-256 values in `Sources/LunaCore/Helpers.swift`, so it needs the network the first time.
+To move to a new release of either tool, change its version and digests there (archive, binary and
+license) and the tests together. `luna-inspect fetch-helpers <folder>` and `verify-helpers <folder>` are the
+commands the scripts use.
 
 ## The interface preview
 
