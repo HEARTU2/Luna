@@ -423,7 +423,12 @@ final class InstallationFlow {
         }
         if !isBatch {
             state = .opening
-            _ = try? await workspace.openApplication(at: final, configuration: NSWorkspace.OpenConfiguration())
+            // The completion-handler form keeps the workspace on this actor.
+            await withCheckedContinuation { (finished: CheckedContinuation<Void, Never>) in
+                workspace.openApplication(at: final, configuration: NSWorkspace.OpenConfiguration()) { _, _ in
+                    finished.resume()
+                }
+            }
         }
         record(HistoryEntry(name: installed.name, bundleID: installed.bundleID, version: installed.version,
                             event: replacing == nil ? .installed : .updated,

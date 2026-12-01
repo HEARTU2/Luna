@@ -46,7 +46,7 @@ final class LunaNotifications {
         Task {
             defer { requesting = false }
             let center = UNUserNotificationCenter.current()
-            let authorization = await center.notificationSettings().authorizationStatus
+            let authorization = await Self.authorizationStatus()
             let granted: Bool
             switch authorization {
             case .denied: granted = false
@@ -66,6 +66,12 @@ final class LunaNotifications {
                 message = "Allow Luna notifications in System Settings to turn on alerts."
             }
         }
+    }
+
+    /// Reads the status where the non-Sendable settings object is created, so only the status crosses
+    /// actors. Older Swift 6 compilers reject sending the object itself.
+    nonisolated private static func authorizationStatus() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
     @discardableResult
