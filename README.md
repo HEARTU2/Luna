@@ -93,7 +93,7 @@ quick build; Luna then downloads them on first use.
 
 ## Status and limits
 
-Luna 0.5.0 is a private release made by one developer. Be clear-eyed about what is and isn't
+Luna 0.5.1 is a private release made by one developer. Be clear-eyed about what is and isn't
 established:
 
 - Conversion doesn't make an iPhone app a Mac app. Sign-in, push notifications, iCloud, app groups,

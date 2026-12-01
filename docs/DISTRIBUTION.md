@@ -2,7 +2,7 @@
 
 ## Where Luna is shared
 
-Luna 0.5.0 is published only to a **private** GitHub repository owned by its author. Nobody else has
+Luna 0.5.1 is published only to a **private** GitHub repository owned by its author. Nobody else has
 access unless the owner invites them. That is a deliberate limit, not a stage on the way to a public
 release.
 
@@ -22,7 +22,7 @@ repository public, post a download, or give the app to someone else until they'r
   [Search API terms](https://performance-partners.apple.com/search-api) and
   [marketing guidelines](https://developer.apple.com/app-store/marketing/guidelines/) before showing them
   publicly. The screenshots in this repository use sample apps.
-- **Signing.** A public release would need a Developer ID signature and notarization. Luna 0.5.0 has
+- **Signing.** A public release would need a Developer ID signature and notarization. Luna 0.5.1 has
   neither, and its documents say so.
 - **Preparation files.** Never include saved accounts, enrollment files, preparation models, licensed
   packages, receipts or the private history in anything you share.

@@ -25,10 +25,10 @@ This repository is private, so sign in to GitHub in your browser with an account
 3. Open Terminal, go to the folder that holds both files and run:
 
    ```sh
-   shasum -a 256 -c Luna-0.5.0.dmg.sha256
+   shasum -a 256 -c Luna-0.5.1.dmg.sha256
    ```
 
-   It prints `Luna-0.5.0.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
+   It prints `Luna-0.5.1.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
    both files and download them again.
 
 ## Install

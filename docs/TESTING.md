@@ -38,7 +38,7 @@ install, a notification or a real update check works.
 The suite injects a write failure at each receipt stage and at final confirmation, fails placement and
 restore, kills a child process at six points (Swift 6.2 or later), restores by hand and compares bytes.
 
-## Checked by hand for 0.5.0
+## Checked by hand for 0.5.x
 
 | Area | Observed |
 | --- | --- |
