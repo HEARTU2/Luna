@@ -1,0 +1,339 @@
+import CryptoKit
+import Darwin
+import Foundation
+
+public enum AcquisitionError: LocalizedError, Equatable {
+    case missingHelper, unverifiedHelper, unavailable, timeout, signIn, license, paidApp, priceUnknown
+    case appUnavailable, storage
+    case network, appleService, rateLimited, dependency
+    case lowSpace(needed: Int64)
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingHelper: "Select the official ipatool 2.8.1 executable to connect an Apple Account."
+        case .unverifiedHelper: "This executable doesn’t match the reviewed ipatool 2.8.1 Apple silicon release. Choose the official release build."
+        case .unavailable: "ipatool couldn’t complete the Apple request. Check your connection and retry, or choose an authorized IPA."
+        case .timeout: "The Apple request timed out or stopped making progress. Retry on a stable connection."
+        case .signIn: "The Apple Account session is missing or expired. Connect your account again, then retry."
+        case .license: "Apple wouldn’t obtain a license for this app. Check the account, price and storefront, then try again."
+        case .paidApp: "This is a paid app and the account doesn’t own it. Buy it in the App Store, then try again."
+        case .priceUnknown: "Apple didn’t confirm the price. Open the App Store to check it, then try again."
+        case .appUnavailable: "Apple couldn’t find this app in the connected account’s storefront. Check that the storefront matches the listing."
+        case .storage: "The download ran out of disk space. Free up space and try again."
+        case .network: "The connection to Apple failed. Check your network and try again."
+        case .appleService: "Apple’s service returned an error. Wait and try again."
+        case .rateLimited: "The request was rate limited. Wait before trying again."
+        case .dependency: "ipatool couldn’t start. Check the selected helper and try again."
+        case .lowSpace(let needed):
+            "Free about \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)) of disk space before downloading this app."
+        }
+    }
+}
+
+public struct AppleAcquisition: Sendable {
+    public static let version = "2.8.1"
+    public static let releasePage = URL(string: "https://github.com/majd/ipatool/releases/tag/v2.8.1")!
+    public static let pinnedDigest = "3c84c92cb2fd9d733763decaae96b4199d394d03f0e299e600d16ae894f24b53"
+
+    public enum AccountStatus: Sendable, Equatable {
+        case storedSession, needsSignIn
+    }
+
+    public let executable: URL
+    private let check: @Sendable (URL) throws -> Void
+
+    public init(executable: URL) {
+        self.init(executable: executable, check: { _ = try Self.verify($0) })
+    }
+
+    init(executable: URL, check: @escaping @Sendable (URL) throws -> Void) {
+        self.executable = executable.resolvingSymlinksInPath()
+        self.check = check
+    }
+
+    public static func locate(selected: URL?, in helpers: URL? = nil) throws -> Self {
+        if let helpers {
+            do {
+                return Self(executable: try Helpers.find(.ipatool, selected: selected, in: helpers))
+            } catch let error as HelperError {
+                switch error {
+                case .missing: throw AcquisitionError.missingHelper
+                case .unverified: throw AcquisitionError.unverifiedHelper
+                default: throw AcquisitionError.unavailable
+                }
+            }
+        }
+        let candidates = selected.map { [$0] } ?? [
+            URL(fileURLWithPath: "/opt/homebrew/bin/ipatool"),
+            URL(fileURLWithPath: "/usr/local/bin/ipatool"),
+            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/ipatool"),
+        ]
+        for candidate in candidates where FileManager.default.fileExists(atPath: candidate.path) {
+            if let executable = try? verify(candidate) { return Self(executable: executable) }
+        }
+        throw candidates.contains(where: { FileManager.default.fileExists(atPath: $0.path) })
+            ? AcquisitionError.unverifiedHelper : AcquisitionError.missingHelper
+    }
+
+    public static func install(into helpers: URL,
+                               progress: @escaping @Sendable (Int64) -> Void = { _ in }) async throws -> Self {
+        do {
+            return Self(executable: try await Helpers.install(.ipatool, into: helpers, progress: progress))
+        } catch let error as HelperError {
+            switch error {
+            case .download: throw AcquisitionError.network
+            case .install: throw AcquisitionError.storage
+            case .missing, .unverified: throw AcquisitionError.unverifiedHelper
+            }
+        }
+    }
+
+    @discardableResult public static func verify(_ url: URL) throws -> URL {
+        do {
+            return try Helpers.verify(url, as: .ipatool)
+        } catch {
+            throw AcquisitionError.unverifiedHelper
+        }
+    }
+
+    public func accountStatus() throws -> AccountStatus {
+        try check(executable)
+        let response = try run(["auth", "info"], limits: Limits(total: .seconds(15)))
+        if response.success { return .storedSession }
+        if response.failure == .signIn { return .needsSignIn }
+        throw response.failure
+    }
+
+    /// Removes the session ipatool stores. Luna holds no copy of it.
+    public func signOut() throws {
+        try check(executable)
+        let response = try run(["auth", "revoke"], limits: Limits(total: .seconds(30)))
+        guard response.success else { throw response.failure }
+    }
+
+    /// A download fails when it stops making progress, not merely because it is large or slow.
+    public struct Limits: Sendable {
+        public var total: Duration
+        public var stall: Duration?
+
+        public init(total: Duration = .seconds(4 * 60 * 60), stall: Duration? = nil) {
+            self.total = total
+            self.stall = stall
+        }
+
+        public static let download = Limits(stall: .seconds(180))
+    }
+
+    public func download(appID: Int64, bundleID: String, to destination: URL, preferPad: Bool,
+                         limits: Limits = .download, progress: (Int64) -> Void = { _ in }) throws {
+        guard appID > 0, isBundleIdentifier(bundleID), destination.isFileURL else {
+            throw AcquisitionError.appUnavailable
+        }
+        try check(executable)
+        let command = ["download", "--app-id", String(appID), "--bundle-identifier", bundleID,
+                       "--output", destination.path, "--platform"]
+        let primary = preferPad ? "ipad" : "iphone"
+        var result = try run(command + [primary], limits: limits, destination: destination, progress: progress)
+        if result.failure == .appUnavailable && !FileManager.default.fileExists(atPath: destination.path) {
+            result = try run(command + [preferPad ? "iphone" : "ipad"], limits: limits,
+                             destination: destination, progress: progress)
+        }
+        guard result.success, FileManager.default.fileExists(atPath: destination.path) else { throw result.failure }
+    }
+
+    /// Obtains a store license for an app with the existing account. Free apps are added to the
+    /// account; a paid app is bought at its listed price.
+    public func purchase(appID: Int64, bundleID: String, preferPad: Bool) throws {
+        guard appID > 0, isBundleIdentifier(bundleID) else { throw AcquisitionError.appUnavailable }
+        try check(executable)
+        let command = ["purchase", "--app-id", String(appID), "--bundle-identifier", bundleID, "--platform"]
+        let primary = preferPad ? "ipad" : "iphone"
+        var result = try run(command + [primary], limits: Limits(total: .seconds(3 * 60)))
+        if result.failure == .appUnavailable {
+            result = try run(command + [preferPad ? "iphone" : "ipad"], limits: Limits(total: .seconds(3 * 60)))
+        }
+        guard result.success else { throw result.failure }
+    }
+
+    private struct Result {
+        let success: Bool
+        let failure: AcquisitionError
+    }
+
+    private func run(_ arguments: [String], limits: Limits, destination: URL? = nil,
+                     progress: (Int64) -> Void = { _ in }) throws -> Result {
+        try Task.checkCancellation()
+        let process = Process()
+        let pipe = Pipe()
+        let reader = pipe.fileHandleForReading
+        let fd = reader.fileDescriptor
+        guard fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else { throw AcquisitionError.unavailable }
+        process.executableURL = executable
+        process.arguments = ["--format", "json", "--non-interactive"] + arguments
+        process.environment = [
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+            "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
+            "TMPDIR": FileManager.default.temporaryDirectory.path,
+        ]
+        if let destination { process.currentDirectoryURL = destination.deletingLastPathComponent() }
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = pipe
+        process.standardError = pipe
+        do {
+            try process.run()
+        } catch {
+            throw AcquisitionError.dependency
+        }
+        try? pipe.fileHandleForWriting.close()
+        defer {
+            if process.isRunning {
+                process.terminate()
+                let grace = ContinuousClock.now.advanced(by: .seconds(1))
+                while process.isRunning && ContinuousClock.now < grace { usleep(20_000) }
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                process.waitUntilExit()
+            }
+            try? reader.close()
+        }
+
+        let started = ContinuousClock.now
+        let deadline = started.advanced(by: limits.total)
+        var lastActivity = started
+        var nextMeasure = started
+        var buffer = [UInt8](repeating: 0, count: 8192)
+        var output = Data()
+        var written: Int64 = 0
+        var reported: Int64 = 0
+        while true {
+            try Task.checkCancellation()
+            let now = ContinuousClock.now
+            guard now < deadline, limits.stall.map({ now < lastActivity.advanced(by: $0) }) ?? true else {
+                throw AcquisitionError.timeout
+            }
+            let count = read(fd, &buffer, buffer.count)
+            if count > 0 {
+                guard output.count + count <= 65_536 else { throw AcquisitionError.unavailable }
+                output.append(contentsOf: buffer.prefix(count))
+            } else if count == 0 && !process.isRunning {
+                break
+            } else if count < 0 && errno != EAGAIN && errno != EINTR {
+                throw AcquisitionError.unavailable
+            }
+            if let destination, now >= nextMeasure {
+                nextMeasure = now.advanced(by: .milliseconds(200))
+                let size = try Self.measure(destination)
+                if size.all != written {
+                    written = size.all
+                    lastActivity = now
+                }
+                // Report the current figure, which may briefly dip or rise while part files are merged.
+                if size.received > 0, size.received != reported {
+                    reported = size.received
+                    progress(reported)
+                }
+            }
+            if count <= 0 { usleep(75_000) }
+        }
+        process.waitUntilExit()
+        var success = false
+        var failure = AcquisitionError.unavailable
+        for line in output.split(separator: 10) {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { continue }
+            if object["success"] as? Bool == true { success = true }
+            guard let error = object["error"] as? String else { continue }
+            let detail = error.lowercased()
+            if detail.contains("no space left on device") || detail.contains("disk quota exceeded") {
+                failure = .storage
+            } else if detail.contains("license") || detail.contains("purchase required") {
+                failure = .license
+            } else if ["failed to get account", "password token", "not logged in", "unauthorized",
+                       "authentication", "auth code", "sign in"].contains(where: detail.contains) ||
+                        // A bare status code. Digits inside app identifiers or sizes don't count.
+                        detail.range(of: #"\b401\b"#, options: .regularExpression) != nil {
+                failure = .signIn
+            } else if detail.contains("app not found") || detail.contains("failed to find app") {
+                failure = .appUnavailable
+            } else if detail.contains("too many requests") || detail.range(of: #"\b429\b"#, options: .regularExpression) != nil {
+                failure = .rateLimited
+            } else if ["no such host", "network is unreachable", "connection refused", "connection reset", "tls handshake timeout"].contains(where: detail.contains) {
+                failure = .network
+            } else if detail.contains("service unavailable") || detail.contains("bad gateway") || detail.contains("gateway timeout") {
+                failure = .appleService
+            }
+        }
+        return Result(success: success && process.terminationStatus == 0, failure: failure)
+    }
+
+    /// `received` estimates downloaded bytes. ipatool fills `<name>.tmp` and sibling part folders, then
+    /// rewrites that into the destination, so the two stages must not be added together. `all` counts every
+    /// byte and shows whether anything is still happening.
+    private static func measure(_ destination: URL) throws -> (received: Int64, all: Int64) {
+        func size(_ url: URL) -> (bytes: Int64, mode: mode_t)? {
+            var item = stat()
+            return lstat(url.path, &item) == 0 ? (item.st_size, item.st_mode & S_IFMT) : nil
+        }
+        let folder = destination.deletingLastPathComponent()
+        let temporary = destination.appendingPathExtension("tmp")
+        var final: Int64 = 0
+        var partial: Int64 = 0
+        for url in [temporary, destination] {
+            guard let item = size(url) else { continue }
+            guard item.mode == S_IFREG, item.bytes <= IPAArchive.fileLimit else { throw IPAError.limit }
+            if url == destination { final = item.bytes } else { partial = item.bytes }
+        }
+        let prefix = temporary.lastPathComponent + "."
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        where name.hasPrefix(prefix) {
+            let parts = folder.appendingPathComponent(name)
+            guard size(parts)?.mode == S_IFDIR else { continue }
+            for part in (try? FileManager.default.contentsOfDirectory(atPath: parts.path)) ?? [] {
+                guard let item = size(parts.appendingPathComponent(part)), item.mode == S_IFREG else { continue }
+                partial += item.bytes
+            }
+        }
+        return (max(partial, final), partial + final)
+    }
+}
+
+public enum FileDigest {
+    public static func regularFile(_ url: URL, limit: Int) throws -> SHA256.Digest {
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw IPAError.unreadable }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        return try read(handle, limit: limit)
+    }
+
+    public static func read(_ handle: FileHandle, limit: Int) throws -> SHA256.Digest {
+        var entry = stat()
+        guard fstat(handle.fileDescriptor, &entry) == 0, entry.st_mode & S_IFMT == S_IFREG,
+              entry.st_size > 0, entry.st_size <= limit else { throw IPAError.unreadable }
+        var digest = SHA256()
+        var total = 0
+        while let chunk = try handle.read(upToCount: 256 * 1024), !chunk.isEmpty {
+            try Task.checkCancellation()
+            total += chunk.count
+            guard total <= entry.st_size else { throw IPAError.unreadable }
+            digest.update(data: chunk)
+        }
+        guard total == entry.st_size else { throw IPAError.unreadable }
+        return digest.finalize()
+    }
+}
+
+extension SHA256.Digest {
+    public var hex: String { map { String(format: "%02x", $0) }.joined() }
+}
+
+/// What to do when Apple reports that the account has no license. Only a confirmed zero price is
+/// added automatically; an unknown price stays a decision for the person.
+public enum LicensePolicy: Equatable, Sendable {
+    case free, paid, unknown
+
+    public init(price: Double?) {
+        guard let price, price.isFinite, price >= 0 else {
+            self = .unknown
+            return
+        }
+        self = price == 0 ? .free : .paid
+    }
+}

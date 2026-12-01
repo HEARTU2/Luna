@@ -1,0 +1,38 @@
+<html>
+<head><meta charset="utf-8"><title>How to Open Luna</title></head>
+<body style="font-family: Helvetica; font-size: 13px;">
+<h1>How to open Luna</h1>
+<p>Luna is not signed with an Apple Developer ID and is not notarized by Apple. The first time you open it, macOS asks you to approve it. This is normal for an app that is shared outside the App Store, and it takes about a minute. Luna asks for approval once for each copy you install.</p>
+
+<h2>1. Install</h2>
+<p>Drag <b>Luna</b> onto the <b>Applications</b> folder in the installer window. If Luna is already installed, quit it first, then choose Replace.</p>
+
+<h2>2. Open it and approve it</h2>
+<p><b>macOS 15 Sequoia or later</b></p>
+<p>1. Open Luna from Applications. macOS says it could not verify Luna. Click <b>Done</b>.</p>
+<p>2. Open <b>System Settings</b>, choose <b>Privacy &amp; Security</b> and scroll down to the Security section.</p>
+<p>3. Next to the message about Luna, click <b>Open Anyway</b>.</p>
+<p>4. Enter your password or use Touch ID, then click <b>Open</b> if macOS asks again.</p>
+<p>The Open Anyway button is available for about an hour after the blocked attempt. If it is missing, open Luna again, then go back to Privacy &amp; Security.</p>
+<p><b>macOS 14 Sonoma</b></p>
+<p>Control-click (or right-click) Luna in Applications, choose <b>Open</b>, then click <b>Open</b> in the dialog. The steps above also work.</p>
+
+<h2>Stop if macOS says something different</h2>
+<p>If macOS says Luna is <b>damaged</b> or that it found <b>malware</b>, do not override the message. Move Luna to the Trash, download it again from the Luna release page and compare the SHA-256 checksum published beside the download.</p>
+<p>Never turn off Gatekeeper, System Integrity Protection or any other macOS protection to open Luna. It does not need that.</p>
+
+<h2>Requirements</h2>
+<p>A Mac with Apple silicon running macOS 14 Sonoma or later.</p>
+
+<h2>What works on a new Mac</h2>
+<p>Search the App Store, read listings and manage the apps you have. Installing an app needs a Luna preparation enrollment that is already saved on the Mac, and Luna cannot create one. Luna says so on the setup screen.</p>
+
+<h2>Updates</h2>
+<p>Luna checks GitHub for a newer version each time it opens and tells you what changed. Download the new installer and repeat these steps. For a private repository, add a read-only token in Luna &gt; Settings &gt; Software Update.</p>
+
+<h2>Removing Luna</h2>
+<p>Quit Luna and drag it from Applications to the Trash. Its settings stay in ~/Library/Application Support/Luna until you delete that folder.</p>
+
+<p>Full guide: docs/INSTALL.md in the Luna repository.</p>
+</body>
+</html>

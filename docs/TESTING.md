@@ -1,0 +1,64 @@
+# Testing
+
+## Automated checks
+
+```sh
+./scripts/test.sh                    # the offline suite
+./scripts/check-private-material.sh  # secrets, home-folder paths and personal addresses in tracked files
+./scripts/build-app.sh               # a release build must succeed and verify its signature
+./scripts/package-release.sh         # the disk image must build, reopen and match the build
+```
+
+The suite generates its own packages, bundles, receipts, catalogs, release listings and helper
+stand-ins in temporary folders. It needs no account, no administrator approval, no network and no
+Keychain. It covers parsing, helper pinning, account and download errors, stalls and cancellation,
+work folders, storage and export, inventory, catalog and version ordering, protection, placement
+vetoes, receipt inspection, and Luna's own update check: token validation and redaction, the token
+then anonymous fallback, one-time notices, skipping a version, release-note rendering, and a refused
+Keychain.
+
+Three opt-in cases are skipped unless enabled:
+
+| Variable | Case |
+| --- | --- |
+| `LUNA_FIXTURE_ACCEPTANCE=1` | Launches a developer-built app, mounts a small temporary disk image and checks data through failure and restore. Needs a logged-in session. |
+| `LUNA_LIVE_APP` (with `LUNA_LIVE_BUNDLE_ID`) | Installs, replaces and confirms an authorized converted app in a disposable folder. |
+
+## The interface preview
+
+`./scripts/prepare-ui-fixture.sh` builds a sample-data copy of the app with its own identity, a
+temporary inventory and support folder, and the flags listed in [Development](../DEVELOPMENT.md).
+Account, helper, notification and install actions are disabled. It can show the first-run setup on a
+Mac with no enrollment, an interrupted replacement, and the update alert, but it can't prove that an
+install, a notification or a real update check works.
+
+## Failure and continuity coverage
+
+The suite injects a write failure at each receipt stage and at final confirmation, fails placement and
+restore, kills a child process at six points (Swift 6.2 or later), restores by hand and compares bytes.
+
+## Checked by hand for 0.5.0
+
+| Area | Observed |
+| --- | --- |
+| Update alert | In the preview: appears at launch, shows the notes, **Don't Tell Me About This Version Again** closes it and it stays quiet, the menu command shows it again, **Remind Me Later** closes it, **Alert Me Again** in Settings clears the skip. |
+| Installer | The disk image opens with the arrow, steps and help file in light and dark system appearance on macOS 15.8. The packaged executable matches the build and the signature verifies. |
+| Setup without an enrollment | The preview shows the enrollment first with plain wording and **Continue Without Installing**. |
+
+## Not established
+
+| Area | Gap |
+| --- | --- |
+| Real update check | The token path against the private repository needs a token pasted by its owner. The check against a live release has been covered only with sample data and recorded GitHub responses. |
+| Clean host | Installing from the downloaded disk image on a second Mac, macOS 14, and the Gatekeeper dialogs there. |
+| New-host installation | Not possible: Luna can't create an enrollment. |
+| Runtime | Sign-in, entitlements, push, iCloud, storage and data continuity of converted apps, which vary by app. |
+| Acquisition | Account changes, expired sessions, unowned paid apps, storefront mismatches and the App Store handoff against real accounts. |
+| Interface | VoiceOver speech, notification delivery on every Mac, the full resize and appearance matrix. |
+| Power loss | A power cut during a replacement. |
+
+Before a wider release, run the clean-host check on another Apple silicon Mac using the downloaded
+files: verify the checksum, open the image, read the help file, drag to Applications, confirm macOS
+blocks the first launch, approve it with **Open Anyway** exactly as written, launch, search, open a
+listing, and check light, dark and the minimum window size. Record the macOS version, every dialog
+and any difference. Stop on a malware or damaged warning.

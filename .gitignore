@@ -1,0 +1,36 @@
+/.build/
+/.swiftpm/
+/dist/
+.DS_Store
+
+# Keep private development and test evidence out of any future source import.
+/proof-of-concept/
+/research/
+/RESUME.md
+/CODEX_*.md
+/CLAUDE*.md
+/NEW_SESSION_PROMPT*.md
+*.ipa
+*.fpauth
+*.p8
+*.p12
+*.mobileprovision
+*.app/
+*.sinf
+*.bin
+enrollment.snapshot
+models/
+
+# Implementation plans for local work.
+/docs/superpowers/
+
+# Working notes and files of unrecorded origin stay on this Mac and are not published.
+/HANDOFF.md
+/STATUS.md
+/OWNER_ACCEPTANCE.md
+/RELEASE_CHECKLIST.md
+/Nova.png
+/docs/PLAN-0.3.md
+/docs/SPRINT1-CHECKPOINT.md
+/docs/PREPARATION-PROVIDER-DECISION.md
+/docs/history/

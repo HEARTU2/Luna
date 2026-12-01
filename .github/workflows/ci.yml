@@ -1,0 +1,42 @@
+name: CI
+
+# Hosted macOS minutes are expensive on a private repository, so these run for pull requests,
+# release tags and manual starts rather than every push.
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check toolchain and tracked files
+        run: |
+          test "$(uname -m)" = arm64
+          swift --version
+          swift --version | grep -Eq 'Swift version 6\.'
+          ./scripts/check-private-material.sh
+      - name: Run offline and regression tests
+        run: env -u LUNA_LIVE_APP ./scripts/test.sh
+      - name: Build and verify the local developer bundle
+        run: |
+          ./scripts/build-app.sh
+          codesign --verify --deep --strict .build/Luna.app
+          test -x .build/Luna.app/Contents/MacOS/Luna
+      - name: Verify the synthetic UI fixture
+        run: |
+          fixture="$(./scripts/prepare-ui-fixture.sh --welcome --dark)"
+          codesign --verify --deep --strict "$fixture/Luna QA.app"
+          test -f "$fixture/Support/updates.json"
+          test -d "$fixture/Applications/Field Atlas.app"
+          test ! -e "$fixture/Support/Preparation/enrollment.snapshot"
+          test ! -e "$fixture/Support/Preparation/Helpers"

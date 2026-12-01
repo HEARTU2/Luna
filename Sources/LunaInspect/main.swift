@@ -1,0 +1,55 @@
+import Darwin
+import Foundation
+import LunaCore
+
+@main
+struct Inspect {
+    static func main() async {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        do {
+            switch arguments.first {
+            case "catalog" where arguments.count == 2, "availability" where arguments.count == 2:
+                let query = try CatalogQuery(arguments[1])
+                let catalog = AppleCatalog()
+                let results = try await catalog.find(query)
+                for app in results {
+                    if arguments[0] == "availability" {
+                        print("\(app.id)\t\(try await catalog.macAvailability(for: app))")
+                    } else {
+                        print("\(app.id)\t\(app.bundleID)\t\(app.version ?? "unknown")\t\(app.name)")
+                    }
+                }
+                if results.isEmpty { print("No matching iPhone or iPad listings.") }
+            case "ipa" where arguments.count == 2:
+                let report = try IPAPreflight.inspect(URL(fileURLWithPath: arguments[1]))
+                print("\(report.bundleID)\t\(report.version)\t\(report.build)\t\(report.memberCount) members\t\(report.executableCount) Mach-O files\t\(report.encrypted ? "encrypted" : "clear")")
+            case "inventory" where arguments.count == 1:
+                let support = URL.applicationSupportDirectory.appendingPathComponent("Luna", isDirectory: true)
+                let registry = InstallRegistry(url: support.appendingPathComponent("installs.json"))
+                let inventory = InstalledAppScanner(registered: { registry.records() }).scan()
+                for app in inventory.apps {
+                    print("\(app.bundleID)\t\(app.version ?? "unknown")\t\(app.build ?? "unknown")\t\(app.layout.rawValue)")
+                }
+                if !inventory.inaccessibleFolders.isEmpty {
+                    fail("Some application folders could not be read.", code: 1)
+                }
+            case "executable" where arguments.count == 2:
+                let slices = try MachOInspector.inspect(URL(fileURLWithPath: arguments[1]))
+                for slice in slices {
+                    let platforms = slice.platforms.map { $0.name + ($0.usesLegacyCommand ? " (legacy)" : "") }
+                    let deployment = platforms.isEmpty ? "unspecified" : platforms.joined(separator: ", ")
+                    print("\(slice.architecture)\t\(deployment)\t\(slice.encryption.rawValue)")
+                }
+            default:
+                fail("Usage: luna-inspect inventory | catalog '<name or App Store URL>' | availability '<App Store URL>' | ipa '<IPA file>' | executable '<Mach-O file>'", code: 2)
+            }
+        } catch {
+            fail(error.localizedDescription, code: 1)
+        }
+    }
+
+    private static func fail(_ message: String, code: Int32) -> Never {
+        FileHandle.standardError.write(Data((message + "\n").utf8))
+        exit(code)
+    }
+}

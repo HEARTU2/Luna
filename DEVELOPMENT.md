@@ -1,0 +1,42 @@
+# Development
+
+Read [AGENTS.md](AGENTS.md) and [Architecture](docs/ARCHITECTURE.md) first. Luna targets Apple silicon
+with macOS 14 or later and Swift 6, and uses only the platform SDK and Swift Package Manager.
+
+```sh
+./scripts/test.sh                       # offline tests
+./scripts/build-app.sh                  # .build/Luna.app, ad-hoc signed
+./scripts/package-release.sh            # dist/release/Luna-<version>.dmg and its checksum
+./scripts/prepare-ui-fixture.sh         # sample-data preview, prints its folder
+./scripts/check-private-material.sh     # scans tracked files for secrets, paths and personal addresses
+```
+
+`scripts/test.sh` works with the command line tools or Xcode.
+
+## The interface preview
+
+`prepare-ui-fixture.sh` builds a separate app named **Luna QA** with its own bundle identifier, sample
+apps, sample search results and a temporary support folder. It never touches your real Luna, your
+Applications folders, your Keychain, GitHub or an account. Flags:
+
+| Flag | Effect |
+| --- | --- |
+| `--welcome` | Open the first-run setup. |
+| `--dark` | Dark appearance. |
+| `--recovery` | Add an interrupted replacement to Operation Manager. |
+| `--update` | Answer the update check with a sample newer release, so the alert and settings can be seen. |
+
+The screenshots in `docs/screenshots` come from this preview.
+
+## Making a change
+
+- Write the test first and watch it fail. Tests use temporary folders, generated data and injected
+  transports; they must not need an account, an administrator prompt, the network or the real Keychain.
+- Keep the one installation path described in [AGENTS.md](AGENTS.md).
+- Run `./scripts/test.sh` and `./scripts/check-private-material.sh` before you commit.
+- Don't commit credentials, tokens, enrollment files, models, packages or screenshots of a real account.
+
+To replace the installed Luna on your own Mac, follow the deployment convention in
+[AGENTS.md](AGENTS.md): check for active operations, quit Luna normally, keep the old copy, install,
+verify the signature and version, and open the result. Releases are described in
+[Releasing](docs/RELEASING.md).

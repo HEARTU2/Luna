@@ -1,0 +1,62 @@
+# Architecture
+
+Luna is a Swift 6 package with a SwiftUI app, a core library and a metadata CLI. There are no
+third-party Swift dependencies. The installer invokes two pinned, checksum-verified tools
+as separate processes.
+
+| Area | Sources and responsibilities |
+| --- | --- |
+| Catalog | `Catalog.swift`. Bounded network responses, restricted endpoints, conservative listing and version interpretation. |
+| Luna's own updates | `LunaRelease.swift`, `ReleaseToken.swift`, `ReleaseNotes.swift`, `ReleaseMonitor.swift`. Release lookup with a token and an anonymous fallback, token validation and Keychain storage, release-note rendering, and the policy for when to check, alert, skip and notify. |
+| Monitor and setup | `LunaModel.swift`, `PreparationModel.swift`, `LunaNotifications.swift`, `UpdateViews.swift`. Coordinate inventory, UI sheets, local preferences and checks. |
+| Files and identity | `IPAArchive.swift`, `IPAPreflight.swift`, `MachOInspection.swift`, `InstallationPackage.swift`. Validate an authorized package in its private working copy. |
+| Private installation | `AppleAcquisition.swift`, `Helpers.swift`, `UnfairPlay.swift`, `ApplicationInstall.swift`, `InstallationFlow.swift`. Acquire, prepare, stage, verify, place and independently confirm. |
+| Inventory and management | `InstalledApps.swift`, `Updates.swift`, `InventoryExport.swift`. Scan known Applications roots, recheck bundle identity, restrict updates and export allowlisted metadata. |
+| Receipts and preferences | `OperationReceipt.swift`, `LocalStore.swift` and `AccountModel.swift`. Store private state. Read interrupted records and recovery artifacts without moving them. |
+
+## Transaction model
+
+The installer uses a shared install flow for store acquisitions and user-selected files.
+Archive and executable validation happen before placement. Updates require a newer matching package
+and one revalidated, unprotected target. Luna verifies the staged destination copy and repeats the
+eligibility check next to the replacement. A prior bundle is retained for inspection and Luna
+confirms identity and executable bytes before marking success. A confirmed bundle and a successful
+app process launch are distinct. If placement fails, Luna moves the previous bundle back and records
+whether the same directory returned. Nothing rolls back automatically after placement succeeds.
+Receipt-write failures, process death at six points and a full disk are covered by fixtures; power
+loss isn't. Quarantine attributes are left in place and running apps are never forced closed.
+
+Operation Manager uses the same per-operation journal from setup or import through placement.
+Terminal states before placement are recorded separately from an interrupted or unconfirmed
+placement. The app locks its state directory before creating its model. Receipt writes flush a
+private sibling file before publishing it by rename. Startup reconciliation is read-only and
+review acknowledgements live separately. Installed history is distinct from these receipts.
+
+Batch review selects only confirmed mobile listing types with a recent comparable newer version, a
+unique local copy, a usable location and no current protection or running process. Execution is serial,
+exactly matches the reviewed version and requires an existing license. An unresolved record with a
+known app identity excludes that app and any conflicting path. Unmatched evidence stops the batch. Checks can run while Luna is open. Updates and self-release discovery
+require user action to install anything.
+
+## Luna's own updates
+
+`ReleaseMonitor` runs on the main actor and holds the policy; `ReleaseRepository` does the network work
+through an injectable transport, so tests and the interface preview never reach GitHub. A check
+loads the token from the Keychain once per launch, off the main thread, asks GitHub with it and, if
+GitHub refuses, asks again without it. The result becomes a pending release that the main window
+shows when no sheet, alert or operation is active. Skipping stores one version string in preferences.
+Nothing downloads or installs; the alert opens the release page in the browser.
+
+## Trust boundaries
+
+Treat catalogs, remote notes, artwork, packages, local bundle metadata and helper output as untrusted.
+Verify helper archive and executable digests against their pins, again before each run. Nothing
+runs with administrator rights. Keep raw helper output, credentials, licenses and enrollment material out of
+diagnostics and export. Use no-follow inventory paths and revalidate identity before mutations.
+Storage uses descriptor-relative traversal of regular files on the bundle volume. It measures
+allocated blocks, with no claim about reclaimable APFS space or associated data ownership.
+
+The native window keeps the header and search in a persistent view. The library and discovery
+are lists. The synthetic fixture uses an isolated bundle identity, local app roots, sample
+catalog responses and private temporary support folders. It does not invoke account or install
+helpers.

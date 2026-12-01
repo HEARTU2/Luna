@@ -1,0 +1,176 @@
+import Darwin
+import Foundation
+
+/// A small private JSON file. Luna keeps its history and last update result on this Mac only.
+public struct LocalStore<Value: Codable>: Sendable {
+    public let url: URL
+
+    public init(url: URL) { self.url = url }
+
+    /// Returns nil when nothing is saved. An unreadable file is set aside, never silently overwritten.
+    public func load() -> Value? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let value = try? decoder.decode(Value.self, from: data) { return value }
+        let aside = url.appendingPathExtension("unreadable")
+        try? FileManager.default.removeItem(at: aside)
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return nil
+    }
+
+    public func save(_ value: Value) throws {
+        let folder = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(value).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    public func remove() throws {
+        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+    }
+}
+
+public struct HistoryEntry: Codable, Equatable, Identifiable, Sendable {    public enum Event: String, Codable, Sendable {
+        case sentToInstaller, installed, updated, unconfirmed, blocked, movedToTrash
+
+        public var title: String {
+            switch self {
+            case .sentToInstaller: "Sent to Apple’s installer"
+            case .installed: "Installed"
+            case .updated: "Updated"
+            case .unconfirmed: "Installation not confirmed"
+            case .blocked: "Blocked"
+            case .movedToTrash: "Moved to Trash"
+            }
+        }
+    }
+
+    public enum Source: String, Codable, Sendable {
+        case appStore, appleDownload, authorizedIPA, luna
+
+        public var title: String {
+            switch self {
+            case .appStore: "App Store"
+            case .appleDownload: "App Store download"
+            case .authorizedIPA: "IPA file"
+            case .luna: "Luna"
+            }
+        }
+    }
+
+    public let id: UUID
+    public let date: Date
+    public let name: String
+    public let bundleID: String
+    public let version: String?
+    public let event: Event
+    public let source: Source
+
+    public init(name: String, bundleID: String, version: String?, event: Event, source: Source, date: Date = .now) {
+        id = UUID()
+        self.date = date
+        self.name = name
+        self.bundleID = bundleID
+        self.version = version
+        self.event = event
+        self.source = source
+    }
+}
+
+/// Newest first. It records app names and versions, never account details or file paths.
+public struct InstallationHistory: Sendable {
+    public static let limit = 500
+    private let store: LocalStore<[HistoryEntry]>
+
+    public init(url: URL) { store = LocalStore(url: url) }
+
+    public func entries() -> [HistoryEntry] { store.load() ?? [] }
+
+    public func record(_ entry: HistoryEntry) throws {
+        try store.save(Array(([entry] + entries()).prefix(Self.limit)))
+    }
+
+    public func clear() throws { try store.remove() }
+}
+
+/// Apps Luna itself installed. Converted apps advertise `MacOSX` in their platform list, so this is
+/// how the inventory recognises them without writing into a signed bundle.
+public struct InstallRegistry: Sendable {
+    struct BundleIdentity: Codable, Equatable, Sendable {
+        let device: Int32
+        let inode: UInt64
+        let createdSeconds: Int
+        let createdNanoseconds: Int
+
+        init(_ entry: stat) {
+            device = entry.st_dev
+            inode = entry.st_ino
+            createdSeconds = entry.st_birthtimespec.tv_sec
+            createdNanoseconds = entry.st_birthtimespec.tv_nsec
+        }
+
+        init?(_ url: URL) {
+            var entry = stat()
+            guard lstat(url.path, &entry) == 0, entry.st_mode & S_IFMT == S_IFDIR else { return nil }
+            self.init(entry)
+        }
+    }
+
+    public struct Record: Codable, Equatable, Sendable {
+        public let path: String
+        public let bundleID: String
+        public let date: Date
+        let identity: BundleIdentity?
+
+        public init(path: String, bundleID: String, date: Date = .now) {
+            self.init(path: path, bundleID: bundleID, date: date, identity: nil)
+        }
+
+        init(path: String, bundleID: String, date: Date = .now, identity: BundleIdentity?) {
+            self.path = path
+            self.bundleID = bundleID
+            self.date = date
+            self.identity = identity
+        }
+
+        func matches(bundleID: String, url: URL, entry: stat) -> Bool {
+            guard self.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame else { return false }
+            if let identity { return identity == BundleIdentity(entry) }
+            // Earlier records did not include a file identity.
+            return path == url.standardizedFileURL.path
+        }
+    }
+
+    private let store: LocalStore<[Record]>
+
+    public init(url: URL) { store = LocalStore(url: url) }
+
+    public func records() -> [Record] { store.load() ?? [] }
+
+    public func add(path: URL, bundleID: String, retaining priorCopy: URL? = nil) throws {
+        let value = path.standardizedFileURL.path
+        guard let identity = BundleIdentity(path) else { throw CocoaError(.fileReadNoSuchFile) }
+        var kept = records().filter { existing in
+            if let saved = existing.identity { return saved != identity }
+            return existing.path != value && FileManager.default.fileExists(atPath: existing.path)
+        }
+        // After an authorized replacement, remember the file identity of the displaced copy.
+        // A manual restore by moving that copy back remains visible without trusting the path.
+        if let priorCopy, let previous = BundleIdentity(priorCopy), previous != identity,
+           !kept.contains(where: { $0.identity == previous &&
+               $0.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame }) {
+            kept.append(Record(path: value, bundleID: bundleID, identity: previous))
+        }
+        try store.save(kept + [Record(path: value, bundleID: bundleID, identity: identity)])
+    }
+
+    public func remove(path: URL) throws {
+        let value = path.standardizedFileURL.path
+        let kept = (store.load() ?? []).filter { $0.path != value }
+        try store.save(kept)
+    }
+}

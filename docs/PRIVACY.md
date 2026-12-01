@@ -1,0 +1,42 @@
+# Privacy
+
+Luna has no telemetry, crash reporting, advertising or separate Luna account.
+
+## Network requests
+
+| Destination | Use |
+| --- | --- |
+| Apple catalog and product pages | Search terms or listing identifiers and storefront. A version check sends installed identifiers to match current versions. |
+| Apple image hosts | Artwork for catalog results. Luna restricts requests to trusted HTTPS hosts. |
+| Apple through the acquisition helper | Account status, user-authorized license requests and downloads. The helper manages its session. |
+| GitHub helper release endpoints | Download of pinned, digest-verified dependencies during setup or installation. |
+| `api.github.com` release listing | Luna's own update check: the repository name, and your read-only token if you saved one. No other identifier is sent. Luna asks again without the token if GitHub refuses it. |
+| `github.com` (your browser) | **Create Token on GitHub…** and **Download Update…** open GitHub pages in your default browser. Luna sends nothing to them. |
+
+Luna uses temporary web sessions for catalog, image and release requests: no cookies, no stored
+credentials, no redirects for release requests. The App Store, Terminal and your browser handle what
+they open in their own processes. The update check runs each time Luna opens and once a day while it
+stays open; turn it off in **Settings › Software Update**.
+
+## Local data
+
+Luna keeps preferences in the `app.luna.local` preferences domain. Under
+`~/Library/Application Support/Luna` it keeps its app registry, last catalog report, installation
+history, compatibility notes and operation receipts. Receipts can include app identifiers,
+versions and local recovery paths. Support data is intended for the current local user. The private
+preparation folder also holds verified dependencies and sensitive enrollment material. Temporary
+working copies use a private folder and are removed after work or through stale-folder cleanup.
+Recovery copies remain beside the destination for inspection.
+
+The **update token**, if you save one, is kept in your login Keychain as `Luna update token` and is
+not written to Luna's own files. The skipped release version and a few update-check preferences are
+kept in Luna's preferences.
+
+Compatibility notes can contain text you entered. CSV and JSON exports use an explicit metadata
+allowlist and include those notes only when selected. Review your notes before sharing. Luna leaves
+associated app data untouched.
+
+**Settings › Apple Account** shows session status. The acquisition helper handles credentials and its
+stored session. **Settings › Privacy & Security** clears installation history when requested.
+Receipt history remains available for recovery. macOS notifications use short, generic summaries and
+are configurable in **Settings › App Updates**.
