@@ -51,7 +51,7 @@ because it ran a helper as administrator from a user-writable folder (see
 ## Search and app details
 
 Press Command-K to focus search. Type an app name or paste an App Store link, then press Return.
-Name search uses the country in **Settings > General**. A link supplies its own country. Escape
+Name search uses the country in **Settings › General**. A link supplies its own country. Escape
 clears the search when the field has focus.
 
 ![Search results](screenshots/search.png)
