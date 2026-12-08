@@ -42,7 +42,7 @@ recovery builds from distribution.
 | R2 | Medium | Pinned third-party helpers run unsandboxed with the user's full rights. The pin proves identity, not safety. As of 0.5.1 both ship inside the app. | Independent helper audit remains open. |
 | R3 | Medium | No automatic rollback when confirmation fails after placement. Restore is manual. | Document the recovery procedure. |
 | R4 | Medium | Retained backups accumulate as hidden bundles, and a reviewed receipt can't be dismissed, so unresolved evidence can block batch updates. | Review and resolve evidence before retrying. |
-| R5 | Low | A same-user process can still swap a helper between verification and launch, including in the Terminal sign-in script, where it could capture the account password typed there. Helper search includes Homebrew and `/usr/local` folders. | Independent review remains open. |
+| R5 | Low | A same-user process can still swap a helper between verification and launch, including during sign-in, where a swapped helper would receive the account password Luna types to it. Luna verifies the pinned digest immediately before each launch. Helper search includes Homebrew and `/usr/local` folders. | Independent review remains open. |
 | R6 | Low | Build 6 wrote receipts atomically without a forced flush. | 0.5.0 flushes before publication. Power loss is untested. |
 | R7 | Low | Build 6 matched install registry entries by path alone. | 0.5.0 also verifies the bundle identifier. |
 | R8 | Low | Build 6 allowed concurrent Luna processes for one state folder. | 0.5.0 takes a per-state-directory lock. |

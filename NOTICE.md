@@ -13,7 +13,7 @@ MIT license beside the corresponding binary in `Contents/Resources/Helpers`. Lun
 the pinned archive, binary, and license digests during its build and checks the helper before use.
 
 The [third-party notices](THIRD_PARTY_NOTICES.md) and [license inventory](LICENSES/README.md)
-record linked dependencies, upstream notices, and source locations. Luna 0.5.2 places both
+record linked dependencies, upstream notices, and source locations. Luna 1.0.0 places both
 documents and the full license inventory in `Contents/Resources`. The 0.5.1 disk image carries
 the top-level helper licenses.
 

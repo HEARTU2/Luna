@@ -1,10 +1,56 @@
 # Changelog
 
-## 0.5.2 (10)
+## 1.0.0 (11) · sign in inside Luna
 
-- Updated the project attribution and included the third-party licenses, upstream notices, and
-  source information in the app bundle.
-- Updated the installation, privacy, and contributor documentation.
+### Added
+- **Sign in inside Luna.** **Sign In…** in setup and **Settings › Preparation** opens a sheet for the
+  Apple Account email or phone number, the password and the 6-digit verification code. Terminal is
+  no longer used. The sheet shows each step with the time it has taken (the first sign-in on a Mac
+  prepares Apple authentication and can take a few minutes), and **Cancel** stops ipatool at any
+  point. The password goes only to ipatool on a private terminal and is never saved, logged or
+  placed in arguments or the environment.
+- **Failures say what happened and what to do.** A wrong password (with Apple's own wording), a
+  refused code, no network, an Apple outage, too many attempts, a locked account, an Apple page that
+  needs a visit (only `apple.com` links open), a sign-in macOS wouldn't keep in the Keychain, and a
+  timeout each get their own title, numbered steps and help link. **Copy Details** copies a report
+  with email addresses, phone numbers and tokens removed.
+- **Help getting a code.** When no pop-up arrives, illustrated steps show how to get a code in
+  Settings on an iPhone, iPad or Mac. The help opens by itself after 45 seconds or when Apple asks
+  again, and **Send a New Code** starts over with a fresh code.
+- **An honest note about wrong passwords.** Apple asks for a code before it checks the email and
+  password and doesn't say which part was wrong, so Luna can't warn about a wrong password. The
+  sheet says so and links to iCloud.com to check the password there.
+- **An email and phone format check** before anything is sent to Apple. It can be overridden with
+  **I'm Sure, Continue**. A Caps Lock warning appears beside the password.
+- `luna-inspect updates [storefront]` prints a read-only update comparison for troubleshooting.
+- The third-party licenses, upstream notices and source information are in the app bundle.
+
+### Changed
+- **Update checks compare like with like.** Some apps number themselves differently from the App
+  Store (Waymo calls itself 2.0.0 while the store lists 157). Luna now records the App Store's own
+  version of each download and compares that. For apps it installed earlier, it compares the
+  listing's release date with the day it downloaded the app, learning from the install history which
+  copies came from the App Store.
+- The update summary names the apps it couldn't compare and why, instead of a bare count such as
+  "1 of 4 couldn't be compared".
+- Batch updates check the App Store's version of each download, so apps with their own numbering
+  update in a batch too.
+- ipatool runs with the ordinary user and language settings a Terminal launch would have, and still
+  nothing private.
+- The project attribution, installation, privacy, troubleshooting and contributor documentation
+  describe the new sign-in.
+
+### Fixed
+- Signing in no longer happens blind in Terminal, where the email, password and code prompts were
+  hidden and a failure only said "Sign-in failed".
+- A failed or abandoned sign-in no longer disables **Connect**, **Check Account** and **Continue** for
+  up to 10 minutes.
+
+### Known limits
+- A wrong email or password shows up only after a code is entered, because Apple asks for the code
+  first. Luna then says the sign-in wasn't accepted and suggests checking the details.
+- Luna can't create a preparation enrollment, so a Mac without one can't install apps.
+- Not signed with a Developer ID and not notarized: macOS asks you to approve Luna once.
 
 ## 0.5.1 (9) · tools included
 

@@ -125,16 +125,26 @@ public struct InstallRegistry: Sendable {
         public let bundleID: String
         public let date: Date
         let identity: BundleIdentity?
+        /// Whether Luna downloaded this copy from the App Store, which always serves the current version.
+        /// Records from before 1.0.0 don't say; `adoptingHistory` fills it in from the install history.
+        public internal(set) var fromAppStore: Bool?
+        /// The App Store's own version of the installed download, when the package carried it.
+        public internal(set) var storeVersion: String?
 
-        public init(path: String, bundleID: String, date: Date = .now) {
-            self.init(path: path, bundleID: bundleID, date: date, identity: nil)
+        public init(path: String, bundleID: String, date: Date = .now, fromAppStore: Bool? = nil,
+                    storeVersion: String? = nil) {
+            self.init(path: path, bundleID: bundleID, date: date, identity: nil,
+                      fromAppStore: fromAppStore, storeVersion: storeVersion)
         }
 
-        init(path: String, bundleID: String, date: Date = .now, identity: BundleIdentity?) {
+        init(path: String, bundleID: String, date: Date = .now, identity: BundleIdentity?,
+             fromAppStore: Bool? = nil, storeVersion: String? = nil) {
             self.path = path
             self.bundleID = bundleID
             self.date = date
             self.identity = identity
+            self.fromAppStore = fromAppStore
+            self.storeVersion = storeVersion
         }
 
         func matches(bundleID: String, url: URL, entry: stat) -> Bool {
@@ -151,7 +161,8 @@ public struct InstallRegistry: Sendable {
 
     public func records() -> [Record] { store.load() ?? [] }
 
-    public func add(path: URL, bundleID: String, retaining priorCopy: URL? = nil) throws {
+    public func add(path: URL, bundleID: String, retaining priorCopy: URL? = nil, fromAppStore: Bool? = nil,
+                    storeVersion: String? = nil) throws {
         let value = path.standardizedFileURL.path
         guard let identity = BundleIdentity(path) else { throw CocoaError(.fileReadNoSuchFile) }
         var kept = records().filter { existing in
@@ -163,9 +174,37 @@ public struct InstallRegistry: Sendable {
         if let priorCopy, let previous = BundleIdentity(priorCopy), previous != identity,
            !kept.contains(where: { $0.identity == previous &&
                $0.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame }) {
-            kept.append(Record(path: value, bundleID: bundleID, identity: previous))
+            // Its source is unknown and it isn't the current download, so it never counts as one.
+            kept.append(Record(path: value, bundleID: bundleID, identity: previous, fromAppStore: false))
         }
-        try store.save(kept + [Record(path: value, bundleID: bundleID, identity: identity)])
+        try store.save(kept + [Record(path: value, bundleID: bundleID, identity: identity,
+                                      fromAppStore: fromAppStore, storeVersion: storeVersion)])
+    }
+
+    /// Older records don't say whether the copy came from the App Store. The install history does:
+    /// a record whose bundle has an App Store download logged within five minutes of it came from the
+    /// store. Records the history doesn't explain stay unknown.
+    public func adoptHistory(_ entries: [HistoryEntry]) throws {
+        let saved = records()
+        let updated = saved.enumerated().map { index, record -> Record in
+            guard record.fromAppStore == nil else { return record }
+            // Before 1.0.0 an update also saved a record for the copy it displaced, just ahead of the new
+            // copy's and within the same moment. That one isn't the download, so leave it unknown.
+            let displaced = saved[(index + 1)...].contains {
+                $0.bundleID.caseInsensitiveCompare(record.bundleID) == .orderedSame && $0.date >= record.date &&
+                    $0.date.timeIntervalSince(record.date) < 300
+            }
+            if displaced { return record }
+            var record = record
+            let downloads = entries.filter {
+                $0.bundleID.caseInsensitiveCompare(record.bundleID) == .orderedSame &&
+                    ($0.event == .installed || $0.event == .updated) && abs($0.date.timeIntervalSince(record.date)) < 300
+            }
+            if downloads.contains(where: { $0.source == .appleDownload }) { record.fromAppStore = true }
+            else if downloads.contains(where: { $0.source == .authorizedIPA }) { record.fromAppStore = false }
+            return record
+        }
+        if updated != saved { try store.save(updated) }
     }
 
     public func remove(path: URL) throws {

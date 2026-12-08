@@ -33,6 +33,26 @@ struct Inspect {
                 if !inventory.inaccessibleFolders.isEmpty {
                     fail("Some application folders could not be read.", code: 1)
                 }
+            case "updates" where arguments.count <= 2:
+                // Read-only: compares installed apps with the catalog and prints the result. Saves nothing.
+                var storefront = Storefront.us
+                if arguments.count == 2 {
+                    guard let chosen = Storefront(arguments[1]) else {
+                        fail("Unknown storefront “\(arguments[1])”. Use a two-letter country code such as us.", code: 2)
+                    }
+                    storefront = chosen
+                }
+                let support = URL.applicationSupportDirectory.appendingPathComponent("Luna", isDirectory: true)
+                let registry = InstallRegistry(url: support.appendingPathComponent("installs.json"))
+                let apps = InstalledAppScanner(registered: { registry.records() }).scan().apps
+                let report = try await UpdateChecker().check(apps, storefront: storefront)
+                for update in report.updates {
+                    print("newer\t\(update.bundleID)\t\(update.installedVersion) -> \(update.listedVersion)")
+                }
+                for app in report.uncompared ?? [] {
+                    print("uncompared\t\(app.name)\t\(app.reason.rawValue)")
+                }
+                print(report.summary(applicable: report.updates.count))
             case "executable" where arguments.count == 2:
                 let slices = try MachOInspector.inspect(URL(fileURLWithPath: arguments[1]))
                 for slice in slices {

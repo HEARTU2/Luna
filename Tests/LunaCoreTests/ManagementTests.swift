@@ -43,8 +43,28 @@ import Testing
         let replaced = try #require(scanner.scan().apps.first { $0.bundleID == "example.old" })
         #expect(report.update(for: replaced) == nil)
         #expect(report.summary(applicable: 0).hasPrefix("No newer versions"))
-        #expect(report.summary(applicable: 1) == "1 app has a newer version in the US catalog. 1 of 3 couldn’t be compared.")
+        #expect(report.summary(applicable: 1) == "1 app has a newer version in the US catalog. Unlisted isn’t in the US catalog, so it couldn’t be compared.")
     }
+}
+
+@Test func theSummaryNamesAppsThatCouldNotBeCompared() throws {
+    let date = Date(timeIntervalSince1970: 2_000_000_000)
+    let waymo = UncomparedApp(name: "Waymo", installedVersion: "2.0.0", listedVersion: "157", reason: .differentNumbering)
+    let one = UpdateReport(checkedAt: date, storefront: "us", updates: [], checked: 4, unknown: 1, uncompared: [waymo])
+    #expect(one.summary(applicable: 0) == "No newer versions apply from the US catalog. Waymo couldn’t be compared: the App Store lists version 157, but this copy says 2.0.0, and those use different numbering.")
+    #expect(CatalogVersionStatus.compareCatalog(installed: "2.0.0", listed: "157") == .unknown)
+
+    let other = UncomparedApp(name: "Atlas", installedVersion: "1.0", listedVersion: nil, reason: .ambiguous)
+    let two = UpdateReport(checkedAt: date, storefront: "us", updates: [], checked: 4, unknown: 2, uncompared: [waymo, other])
+    #expect(two.summary(applicable: 0).hasSuffix("Waymo and Atlas couldn’t be compared. Their App Store versions use different numbering or aren’t listed in the US catalog."))
+
+    // A report saved by an older Luna has only the count; it asks for a fresh check instead of guessing.
+    let saved = #"{"checkedAt":0,"storefront":"us","updates":[],"checked":4,"unknown":1}"#
+    let old = try JSONDecoder().decode(UpdateReport.self, from: Data(saved.utf8))
+    #expect(old.uncompared == nil)
+    #expect(old.summary(applicable: 0).hasSuffix("1 of 4 apps couldn’t be compared. Check again to see which."))
+    let encoded = try JSONDecoder().decode(UpdateReport.self, from: JSONEncoder().encode(one))
+    #expect(encoded == one)
 }
 
 @Test func updateGuidanceFollowsMacAvailability() {
@@ -230,6 +250,106 @@ private func package(_ id: String, _ version: String, _ build: String) -> IPAPre
     IPAPreflight(bundleID: id, version: version, build: build, bundleName: "Control.app", displayName: "Control",
                  executableName: "Control", executableSize: 1, executableDigest: SHA256.hash(data: Data([1])),
                  encrypted: false, memberCount: 3, executableCount: 1)
+}
+
+@Test func updatesCompareAppsThatNumberThemselvesDifferentlyFromTheStore() async throws {
+    try await withApplications { root, _ in
+        // Like Waymo: the app says 2.0.0 while the App Store lists 157.
+        try install(in: root, name: "Recorded", id: "example.recorded", version: "2.0.0")
+        try install(in: root, name: "Dated", id: "example.dated", version: "2.0.0")
+        try install(in: root, name: "Stale", id: "example.stale", version: "2.0.0")
+        try install(in: root, name: "Sideloaded", id: "example.sideloaded", version: "2.0.0")
+        let installed = Date(timeIntervalSince1970: 2_000_000_000)
+        let path = { (name: String) in root.appendingPathComponent(name + ".app").path }
+        let records = [
+            InstallRegistry.Record(path: path("Recorded"), bundleID: "example.recorded", date: installed,
+                                   fromAppStore: true, storeVersion: "157"),
+            InstallRegistry.Record(path: path("Dated"), bundleID: "example.dated", date: installed, fromAppStore: true),
+            InstallRegistry.Record(path: path("Stale"), bundleID: "example.stale",
+                                   date: installed.addingTimeInterval(-30 * 86_400), fromAppStore: true),
+            InstallRegistry.Record(path: path("Sideloaded"), bundleID: "example.sideloaded", date: installed,
+                                   fromAppStore: false),
+        ]
+        let scanner = InstalledAppScanner(roots: [root], registered: { records })
+        let released = ISO8601DateFormatter().string(from: installed.addingTimeInterval(-7 * 86_400))
+        let listing: @Sendable (URL) async throws -> Data = { _ in
+            let entries: [(String, Int, String)] = [("example.recorded", 1, "158"), ("example.dated", 2, "157"),
+                                                    ("example.stale", 3, "157"), ("example.sideloaded", 4, "157")]
+            let results = entries.map { bundle, id, version in
+                ["kind": "software", "trackId": id, "bundleId": bundle, "trackName": bundle, "version": version,
+                 "currentVersionReleaseDate": released] as [String: Any]
+            }
+            return try JSONSerialization.data(withJSONObject: ["resultCount": results.count, "results": results])
+        }
+        let catalog = AppleCatalog(fetch: listing, fetchProduct: { _ in throw CatalogError.offline })
+        let apps = scanner.scan().apps
+        #expect(apps.first { $0.bundleID == "example.recorded" }?.storeVersion == "157")
+        let report = try await UpdateChecker(catalog: catalog, pause: .zero).check(apps, storefront: .us)
+
+        // Recorded store version 157 vs listed 158: a real update, found like with like.
+        // Stale: installed from the store a month before the current listing was released.
+        #expect(report.updates.map(\.bundleID) == ["example.recorded", "example.stale"])
+        #expect(report.updates.first?.basis == .storeVersion("157"))
+        #expect(report.updates.last?.basis == .releasedAfterInstall)
+        let recorded = try #require(apps.first { $0.bundleID == "example.recorded" })
+        #expect(report.update(for: recorded) != nil)
+        // Dated was installed from the store after 157 came out, so it is current.
+        // Only the copy from an IPA file, with nothing to go on, can't be compared.
+        #expect(report.unknown == 1)
+        #expect(report.uncompared?.map(\.name) == ["Sideloaded"])
+
+        // After Luna updates them, both still call themselves 2.0.0. The saved result must not
+        // keep offering the update it just installed.
+        let updatedAt = Date.now.addingTimeInterval(60)
+        let afterUpdate = [
+            InstallRegistry.Record(path: path("Recorded"), bundleID: "example.recorded", date: updatedAt,
+                                   fromAppStore: true, storeVersion: "158"),
+            InstallRegistry.Record(path: path("Stale"), bundleID: "example.stale", date: updatedAt, fromAppStore: true),
+        ]
+        let updated = InstalledAppScanner(roots: [root], registered: { afterUpdate }).scan().apps
+        #expect(updated.allSatisfy { report.update(for: $0) == nil })
+    }
+}
+
+@Test func aCopyDisplacedByAnUpdateNeverCountsAsTheStoreDownload() throws {
+    try withFolder { folder in
+        let registry = InstallRegistry(url: folder.appendingPathComponent("installs.json"))
+        let date = Date(timeIntervalSince1970: 2_000_000_000)
+        let store = LocalStore<[InstallRegistry.Record]>(url: folder.appendingPathComponent("installs.json"))
+        // As an update saved them before 1.0.0: the displaced copy, then the new one moments later.
+        try store.save([
+            InstallRegistry.Record(path: "/Applications/App.app", bundleID: "example.app", date: date),
+            InstallRegistry.Record(path: "/Applications/App.app", bundleID: "example.app", date: date.addingTimeInterval(0.01)),
+        ])
+        try registry.adoptHistory([
+            HistoryEntry(name: "App", bundleID: "example.app", version: "2", event: .updated,
+                         source: .appleDownload, date: date.addingTimeInterval(1)),
+        ])
+        #expect(registry.records().map(\.fromAppStore) == [nil, true])
+    }
+}
+
+@Test func olderInstallRecordsLearnTheirSourceFromHistory() throws {
+    try withFolder { folder in
+        let registry = InstallRegistry(url: folder.appendingPathComponent("installs.json"))
+        let date = Date(timeIntervalSince1970: 2_000_000_000)
+        let store = LocalStore<[InstallRegistry.Record]>(url: folder.appendingPathComponent("installs.json"))
+        try store.save([
+            InstallRegistry.Record(path: "/Applications/Store.app", bundleID: "example.store", date: date),
+            InstallRegistry.Record(path: "/Applications/File.app", bundleID: "example.file", date: date),
+            InstallRegistry.Record(path: "/Applications/Other.app", bundleID: "example.other", date: date),
+        ])
+        try registry.adoptHistory([
+            HistoryEntry(name: "Store", bundleID: "example.store", version: "1", event: .installed,
+                         source: .appleDownload, date: date.addingTimeInterval(1)),
+            HistoryEntry(name: "File", bundleID: "example.file", version: "1", event: .installed,
+                         source: .authorizedIPA, date: date),
+            HistoryEntry(name: "Other", bundleID: "example.other", version: "1", event: .installed,
+                         source: .appleDownload, date: date.addingTimeInterval(-86_400)),
+        ])
+        let records = registry.records()
+        #expect(records.map(\.fromAppStore) == [true, false, nil])
+    }
 }
 
 private func install(in root: URL, name: String, id: String, version: String, build: String = "1") throws {

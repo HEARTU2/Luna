@@ -330,7 +330,10 @@ final class InstallationFlow {
             try package.prepare(from: source, expectedBundleID: expected, protecting: protected)
         }
         let report = validated.report
-        if let reviewedVersion, CatalogVersionStatus.compare(installed: reviewedVersion, listed: report.version) != .same {
+        // The batch reviewed the store's listed version; compare it with the store's version of this
+        // download, since the app's own version may be numbered differently (Waymo: 2.0.0 vs 157).
+        if let reviewedVersion,
+           CatalogVersionStatus.compare(installed: reviewedVersion, listed: report.storeVersion ?? report.version) != .same {
             throw IPAError.updateTargetChanged
         }
         try await checkTarget(report)
@@ -393,7 +396,8 @@ final class InstallationFlow {
             }
         }
         let retainedCopy = journal.load()?.backup.map { URL(fileURLWithPath: $0) }
-        try? registry.add(path: final, bundleID: report.bundleID, retaining: retainedCopy)
+        try? registry.add(path: final, bundleID: report.bundleID, retaining: retainedCopy,
+                          fromAppStore: source != .localFile, storeVersion: report.storeVersion)
 
         let installed: InstalledApp
         do {

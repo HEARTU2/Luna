@@ -11,8 +11,37 @@ Return through **Help › Luna Setup…** or open **Settings › Apple Account**
 
 ![First-run setup on a Mac with no saved enrollment](screenshots/onboarding-setup.png)
 
-Use only an account and packages you are authorized to use. **Connect…** opens the helper’s sign-in
-prompt in Terminal. Luna reads whether a session exists and reuses it where appropriate.
+Use only an account and packages you are authorized to use. **Sign In…** opens a sheet inside Luna:
+enter your Apple Account email and password, then the 6-digit code Apple sends to your other
+devices. Luna passes them straight to its included `ipatool` over a private terminal it owns, never
+saves them and never writes them to a log. The first sign-in on a Mac can take a few minutes while
+ipatool prepares its identity with Apple; after that, sign-ins are quick and Apple usually skips the
+code on this Mac.
+
+![Signing in with an Apple Account](screenshots/signin-form.png)
+
+Before contacting Apple, Luna checks that what you typed looks like an email address or phone number.
+If it doesn't, Luna asks whether it's correct. Choose **Go Back** to fix it or **I’m Sure, Continue**
+if it is right.
+
+Apple asks for the code before it checks the password, so the code step appears even when the email
+or password is wrong. If no code pops up on any of your devices within a few seconds, choose **Check
+Email and Password**. If you're sure they're right, choose **Didn’t get a code?** in the sheet. It shows, with pictures, how to get a
+code yourself: on an iPhone or iPad, **Settings › your name › Sign-In & Security › Two-Factor
+Authentication › Get Verification Code**; on a Mac, **System Settings › your name › Sign-In &
+Security › Get Verification Code**. **Send a New Code** starts the sign-in again so Apple sends a fresh
+one. Every failure (wrong password, rejected code, no connection, locked account and others) is
+explained in the sheet with steps to fix it, and **Copy Details** copies a report without your email
+or password.
+
+![Entering the verification code, with help for getting one from Settings](screenshots/signin-code.png)
+
+Because Apple doesn't say whether the password or the code was wrong, a refused sign-in reads
+**Apple didn’t accept the sign-in**. Choose **Edit Details** to check the email and password, or
+**Send a New Code** if a code did pop up. To be sure the password works, sign in at
+[iCloud.com](https://www.icloud.com); the sheet links there.
+
+![A sign-in Apple didn't accept, with steps to fix it](screenshots/signin-failed.png)
 
 Luna never asks for administrator access. Creating or replacing the private enrollment is turned off
 because it ran a helper as administrator from a user-writable folder (see

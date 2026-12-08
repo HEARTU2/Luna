@@ -24,10 +24,10 @@ Sign in to GitHub in your browser if the release requires access.
 3. Open Terminal, go to the folder that holds both files and run:
 
    ```sh
-   shasum -a 256 -c Luna-0.5.2.dmg.sha256
+   shasum -a 256 -c Luna-1.0.0.dmg.sha256
    ```
 
-   It prints `Luna-0.5.2.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
+   It prints `Luna-1.0.0.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
    both files and download them again.
 
 ## Install
@@ -79,7 +79,7 @@ an Apple Account, and an enrollment that must already exist on the Mac.
    | Part | What it is |
    | --- | --- |
    | Tools | `ipatool` and UnfairPlay are inside Luna. The first time it opens, Luna checks each against a SHA-256 built into the app and sets it up in a private folder. You do nothing. If an included copy can't be set up, **Download** fetches the same release from GitHub. |
-   | Apple Account | **Connect…** opens `ipatool`'s own sign-in in Terminal. Type your Apple Account and its verification code there, not in Luna. Luna only learns whether a session exists. |
+   | Apple Account | **Sign In…** opens Luna's sign-in sheet. Enter your Apple Account, password and the verification code Apple sends. The first sign-in on a Mac can take a few minutes. **Didn’t get a code?** shows how to get one from Settings. |
    | Enrollment | A private file saved on this Mac that preparation needs. Luna can use one that exists. It can't create one. |
 
    ![Setup on a Mac that has no saved enrollment](screenshots/onboarding-setup.png)

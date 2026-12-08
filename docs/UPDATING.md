@@ -99,4 +99,4 @@ Luna reads the release's **notes** (the body text). It shows everything before t
 instructions. Put the changelog first. See [Releasing](RELEASING.md).
 
 Luna compares the release's tag with its own version using semantic versioning. Tags look like
-`v0.5.2`. Drafts are ignored. A tag Luna can't read is ignored.
+`v1.0.0`. Drafts are ignored. A tag Luna can't read is ignored.
