@@ -16,7 +16,7 @@ enum UIFixture {
     /// A sample release, so the update alert can be previewed without a network or a token.
     static let releaseTransport: ReleaseTransport = { request in
         let body = """
-        [{"tag_name":"v0.6.0","draft":false,"prerelease":false,"published_at":"2026-12-15T12:00:00Z",
+        [{"tag_name":"v1.1.0","draft":false,"prerelease":false,"published_at":"2026-12-15T12:00:00Z",
           "body":"## Sample release notes\\n\\n- Faster search with **keyboard** navigation\\n- Clearer progress while an app is prepared\\n- Fixes for narrow windows\\n\\n<!-- install -->\\nInstall steps"}]
         """
         guard let url = request.url,

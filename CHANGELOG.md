@@ -3,7 +3,7 @@
 ## 1.0.0 (11) · sign in inside Luna
 
 ### Added
-- **Sign in inside Luna.** **Sign In…** in setup and **Settings › Preparation** opens a sheet for the
+- **Sign in inside Luna.** **Sign In…** in setup and **Settings › Apple Account** opens a sheet for the
   Apple Account email or phone number, the password and the 6-digit verification code. Terminal is
   no longer used. The sheet shows each step with the time it has taken (the first sign-in on a Mac
   prepares Apple authentication and can take a few minutes), and **Cancel** stops ipatool at any
@@ -51,6 +51,9 @@
   first. Luna then says the sign-in wasn't accepted and suggests checking the details.
 - Luna can't create a preparation enrollment, so a Mac without one can't install apps.
 - Not signed with a Developer ID and not notarized: macOS asks you to approve Luna once.
+- The sheet was tested end to end on a Mac Apple already trusts. A first sign-in on a new Mac,
+  where Apple must send a code, has been shown to work with ipatool directly but not yet through
+  the sheet.
 
 ## 0.5.1 (9) · tools included
 
