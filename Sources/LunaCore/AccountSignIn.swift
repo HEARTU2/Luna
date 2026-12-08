@@ -351,7 +351,8 @@ public struct AccountSignIn: Sendable {
         } catch {
             throw SignInFailure.helperUnavailable
         }
-        terminal.closeChildSide()
+        // Luna keeps its copy of the child side open until the end. macOS drops output that hasn't been
+        // read when the last copy closes, so a quick exit after the result would otherwise lose it.
         defer { Self.stop(process) }
 
         var reader = OutputReader()
