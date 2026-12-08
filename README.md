@@ -12,6 +12,9 @@ installation on a Mac with an existing preparation enrollment.
 
 - **Search** the App Store by name or by pasting a link. Listings show the version, size, price,
   release notes and whether the app is offered on a Mac.
+- **Sign in** to your Apple Account inside Luna, with the verification code step, clear errors and
+  help getting a code from Settings. Your password goes only to the included `ipatool` and is never
+  saved.
 - **Install** a licensed App Store app or an authorized IPA on a Mac with a saved enrollment. Luna
   uses [ipatool](https://github.com/majd/ipatool) for App Store acquisition and
   [UnfairPlay](https://github.com/DrWhax/unfairplay) to prepare the package. It places the ad-hoc

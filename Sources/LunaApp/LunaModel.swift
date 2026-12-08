@@ -197,6 +197,9 @@ final class LunaModel {
         report = reportStore.load()
         reviewedRecovery = Set(recoveryStore.load() ?? [])
         history = historyStore.entries()
+        // Installs recorded before 1.0.0 learn from the history whether they came from the App Store,
+        // so update checks can compare apps whose own numbering differs from the store's.
+        try? registry.adoptHistory(history)
         installation.inventoryChanged = { [weak self] in self?.refreshInventory() }
         installation.record = { [weak self] in self?.record($0) }
         installation.startUpdate = { [weak self] in self?.startUpdate($0) }

@@ -20,6 +20,10 @@ public struct InstalledApp: Equatable, Identifiable, Sendable {
     public let isProtected: Bool
     fileprivate let root: URL
     fileprivate let identity: FileIdentity
+    /// The App Store's version of this copy, when Luna recorded it at install.
+    public internal(set) var storeVersion: String? = nil
+    /// When Luna installed this exact copy from the App Store, if it did.
+    public internal(set) var storeInstallDate: Date? = nil
 
     public var canMoveToTrash: Bool { !isProtected }
     /// Luna can replace any unprotected app it can see, whatever layout the previous copy used.
@@ -335,6 +339,9 @@ public struct InstalledAppScanner: Sendable {
             guard isIOS || convertedMobile ||
                     known.contains(where: { $0.matches(bundleID: bundleID, url: url, entry: directory) })
             else { return nil }
+            // The newest record for this exact copy says how and when Luna installed it.
+            let record = known.filter { $0.matches(bundleID: bundleID, url: url, entry: directory) }
+                .max { $0.date < $1.date }
             let name = nonempty(plist["CFBundleDisplayName"])
                 ?? nonempty(plist["CFBundleName"])
                 ?? url.deletingPathExtension().lastPathComponent
@@ -343,7 +350,9 @@ public struct InstalledAppScanner: Sendable {
                                 build: nonempty(plist["CFBundleVersion"]), layout: layout,
                                 added: Date(timeIntervalSince1970: TimeInterval(directory.st_birthtimespec.tv_sec)),
                                 isProtected: protection().contains(bundleID),
-                                root: root, identity: FileIdentity(directory))
+                                root: root, identity: FileIdentity(directory),
+                                storeVersion: record?.storeVersion,
+                                storeInstallDate: record?.fromAppStore == true ? record?.date : nil)
         }
     }
 

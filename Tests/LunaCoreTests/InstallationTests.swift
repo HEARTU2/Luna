@@ -476,3 +476,18 @@ private extension Data {
         Swift.withUnsafeBytes(of: &value) { append(contentsOf: $0) }
     }
 }
+
+@Test func preflightReadsTheStoresOwnVersionFromItsMetadata() throws {
+    try withTemporaryFolder { folder in
+        let metadata = try PropertyListSerialization.data(
+            fromPropertyList: ["bundleShortVersionString": "157", "softwareVersionExternalIdentifier": 1],
+            format: .xml, options: 0)
+        let packageURL = folder.appendingPathComponent("store.ipa")
+        try zip(try fixture() + [Entry("iTunesMetadata.plist", metadata)]).write(to: packageURL)
+        #expect(try IPAPreflight.inspect(packageURL).storeVersion == "157")
+
+        let plainURL = folder.appendingPathComponent("plain.ipa")
+        try zip(try fixture()).write(to: plainURL)
+        #expect(try IPAPreflight.inspect(plainURL).storeVersion == nil)
+    }
+}

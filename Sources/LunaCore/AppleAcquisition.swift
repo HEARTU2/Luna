@@ -96,6 +96,38 @@ public struct AppleAcquisition: Sendable {
         }
     }
 
+    /// The executable after the pinned-release check, for callers that start it themselves.
+    func verifiedExecutable() throws -> URL {
+        try check(executable)
+        return executable
+    }
+
+    /// The environment ipatool runs with: what a normal Terminal launch provides, minus anything
+    /// private. A bare HOME/PATH environment was the only setup in which a first-time two-factor
+    /// sign-in was seen to fail while a normal Terminal launch succeeded (2026-12-07, macOS 15.6.1),
+    /// so Luna passes the ordinary user and locale settings too. No secrets are ever placed here.
+    static func helperEnvironment(_ base: [String: String] = ProcessInfo.processInfo.environment,
+                                  terminal: Bool = false) -> [String: String] {
+        var environment = [
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+            "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
+            "TMPDIR": FileManager.default.temporaryDirectory.path,
+            "USER": base["USER"] ?? NSUserName(),
+            "LOGNAME": base["LOGNAME"] ?? NSUserName(),
+            "SHELL": base["SHELL"] ?? "/bin/zsh",
+            "LANG": base["LANG"] ?? Self.posixLocale(),
+        ]
+        if let encoding = base["__CF_USER_TEXT_ENCODING"] { environment["__CF_USER_TEXT_ENCODING"] = encoding }
+        if terminal { environment["TERM"] = "xterm-256color" }
+        return environment
+    }
+
+    private static func posixLocale() -> String {
+        let identifier = Locale.current.identifier.split(separator: "@").first.map(String.init) ?? "en_US"
+        let usable = identifier.range(of: #"^[a-z]{2,3}(_[A-Z]{2})?$"#, options: .regularExpression) != nil
+        return (usable ? identifier : "en_US") + ".UTF-8"
+    }
+
     public func accountStatus() throws -> AccountStatus {
         try check(executable)
         let response = try run(["auth", "info"], limits: Limits(total: .seconds(15)))
@@ -170,11 +202,7 @@ public struct AppleAcquisition: Sendable {
         guard fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else { throw AcquisitionError.unavailable }
         process.executableURL = executable
         process.arguments = ["--format", "json", "--non-interactive"] + arguments
-        process.environment = [
-            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
-            "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
-            "TMPDIR": FileManager.default.temporaryDirectory.path,
-        ]
+        process.environment = Self.helperEnvironment()
         if let destination { process.currentDirectoryURL = destination.deletingLastPathComponent() }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe

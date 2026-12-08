@@ -4,7 +4,7 @@ Luna's [project license](LICENSE) covers project-owned material. The components 
 their own licenses. Review the [versioned inventory](LICENSES/README.md) for upstream sources,
 exact versions, source copyright lines, license and notice texts, and SHA-256 checksums.
 
-## Executables in Luna 0.5.2
+## Executables in Luna 1.0.0
 
 | Component | License and attribution | Source |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ exact versions, source copyright lines, license and notice texts, and SHA-256 ch
 | Go runtimes | BSD-3-Clause, © The Go Authors. ipatool contains Go 1.26.5 and UnfairPlay contains Go 1.26.0. | [Go 1.26.5 license and patent grant](LICENSES/go1.26.5/) and [Go 1.26.0 license and patent grant](LICENSES/go1.26.0/) |
 
 UnfairPlay's upstream release archive includes its adapted-code notices and separate license texts.
-Luna 0.5.2 carries the inventory in the signed app at `Contents/Resources/LICENSES`. The 0.5.1
+Luna 1.0.0 carries the inventory in the signed app at `Contents/Resources/LICENSES`. The 0.5.1
 DMG carried the two helpers' top-level MIT texts.
 
 ## Linked dependencies
@@ -43,7 +43,7 @@ generated two Windows executables in the source directory before building for ma
 untracked outputs account for a dirty checkout without requiring source changes. The recorded
 Go module checksums match the upstream module archives. [Upstream release run](https://github.com/majd/ipatool/actions/runs/43121304528/job/130867029755) · [Tagged workflow](https://github.com/majd/ipatool/blob/v2.8.1/.github/workflows/release.yml)
 
-The release's `Luna-0.5.2-helper-source.zip` contains the versioned archives below with checksums.
+The release's `Luna-1.0.0-helper-source.zip` contains the versioned archives below with checksums.
 Recipients can also download them directly.
 
 - [HashiCorp golang-lru/v2 v2.0.7 source](https://proxy.golang.org/github.com/hashicorp/golang-lru/v2/@v/v2.0.7.zip).

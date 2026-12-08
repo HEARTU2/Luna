@@ -52,7 +52,6 @@ final class PreparationModel {
     @ObservationIgnored private(set) var ipatool: AppleAcquisition?
     @ObservationIgnored private(set) var unfairplay: UnfairPlay?
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var poll: Task<Void, Never>?
     @ObservationIgnored private let defaults = UserDefaults.standard
 
     init(support: URL, isFixture: Bool = false) {
@@ -62,7 +61,7 @@ final class PreparationModel {
 
     private(set) var modelCount = 0
 
-    var busy: Bool { task != nil || poll != nil }
+    var busy: Bool { task != nil }
     var isReady: Bool {
         guard Self.compatibleMac, tools[.ipatool]?.isReady == true, tools[.unfairplay]?.isReady == true,
               account == .signedIn else { return false }
@@ -253,6 +252,7 @@ final class PreparationModel {
         do {
             let status = try await background { try provider.accountStatus() }
             account = status == .storedSession ? .signedIn : .signedOut
+            if account == .signedIn { UserDefaults.standard.set(true, forKey: Preference.signedInBefore) }
             return account == .signedIn
         } catch {
             account = .failed(error.localizedDescription)
@@ -260,37 +260,181 @@ final class PreparationModel {
         }
     }
 
-    func connectAccount() async {
-        guard !isFixture, let ipatool, !busy else { return }
+    // MARK: Signing in
+
+    /// The sign-in sheet's state. The email and password live only in the sheet and in the running
+    /// attempt; the model never keeps them.
+    enum SignInStep: Equatable {
+        case form
+        case working(SignInProgress, since: Date)
+        case code(since: Date)
+        case failed(SignInFailure)
+        case done(name: String?)
+    }
+
+    private(set) var signInStep = SignInStep.form
+    /// How many times Apple has asked for a code in this sheet, so the sheet can adapt its advice.
+    private(set) var codeRequests = 0
+    @ObservationIgnored private var signInTask: Task<Void, Never>?
+    @ObservationIgnored private var codeRequest: CheckedContinuation<String?, Never>?
+
+    var isSigningIn: Bool { signInTask != nil }
+    /// Apple usually skips the code on a Mac where sign-in has worked before.
+    var signedInBefore: Bool { !isFixture && UserDefaults.standard.bool(forKey: Preference.signedInBefore) }
+
+    /// Leaves the code step to correct the email or password. Apple can't be told the code isn't
+    /// coming, so the running attempt stops.
+    func reviseDetails() {
+        guard case .code = signInStep else { return }
+        cancelSignIn()
+    }
+    var canSignIn: Bool { isFixture || (Self.compatibleMac && tools[.ipatool]?.isReady == true && task == nil) }
+
+    /// Called when the sheet opens.
+    func prepareSignIn() {
+        guard signInTask == nil else { return }
+        signInStep = .form
+        codeRequests = 0
+    }
+
+    /// Starts one sign-in through ipatool's own login. While an attempt runs a new call is ignored,
+    /// unless the sheet is back on the form, when it starts after the old attempt has stopped.
+    func signIn(email: String, password: String) {
+        if signInTask != nil {
+            // An attempt the person just left may still be stopping ipatool. Start once it has,
+            // rather than ignoring the press.
+            if case .form = signInStep { restartSignIn(email: email, password: password) }
+            return
+        }
         error = nil
-        work("Opening the Apple Account sign-in…")
-        do {
-            try await AccountHelper.signIn(with: ipatool)
-            working = "Finish in Terminal. Luna checks again automatically."
-            pollAfterSignIn()
-        } catch {
-            self.error = "Luna couldn’t open the sign-in prompt."
+        if case .working = signInStep {} else { signInStep = .working(.starting, since: .now) }
+        if isFixture {
+            simulateSignIn(email: email, password: password)
+            return
+        }
+        guard let ipatool, Self.compatibleMac, tools[.ipatool]?.isReady == true else {
+            signInStep = .failed(.helperUnavailable)
+            return
+        }
+        let session = AccountSignIn(acquisition: ipatool)
+        // The task holds the model only while ipatool runs; closing the sheet cancels it.
+        signInTask = Task {
+            do {
+                let result = try await session.run(
+                    email: email, password: password,
+                    progress: { step in Task { @MainActor in self.advance(step) } },
+                    code: { await self.requestCode() })
+                await finishSignIn(result)
+            } catch {
+                // A cancelled attempt leaves the sheet to whoever cancelled it.
+                if !Task.isCancelled, !(error is CancellationError) {
+                    signInStep = .failed(error as? SignInFailure ?? .unexpected(error.localizedDescription))
+                }
+            }
+            signInTask = nil
         }
     }
 
-    private func pollAfterSignIn() {
-        poll?.cancel()
-        poll = Task {
-            defer {
-                poll = nil
-                if task == nil { working = nil }
+    /// Stops any running attempt, waits for ipatool to exit, then signs in again. Apple sends a fresh
+    /// code to the user's devices each time a sign-in starts.
+    func restartSignIn(email: String, password: String) {
+        let previous = signInTask
+        resumeCode(nil)
+        previous?.cancel()
+        signInStep = .working(.starting, since: .now)
+        Task { [weak self] in
+            await previous?.value
+            guard let self, signInTask == nil, case .working = signInStep else { return }
+            signIn(email: email, password: password)
+        }
+    }
+
+    func submitCode(_ code: String) {
+        guard case .code = signInStep else { return }
+        signInStep = .working(.verifying, since: .now)
+        resumeCode(code)
+    }
+
+    /// Stops the attempt and ipatool with it. Safe to call at any time.
+    func cancelSignIn() {
+        resumeCode(nil)
+        signInTask?.cancel()
+        if case .done = signInStep { return }
+        signInStep = .form
+    }
+
+    /// The sheet's Back: leave a failure and edit the email or password.
+    func editSignIn() {
+        guard signInTask == nil else { return }
+        signInStep = .form
+    }
+
+    private func advance(_ step: SignInProgress) {
+        // The code request sets its own state; a late progress update must not hide it.
+        guard signInTask != nil, step != .needsCode else { return }
+        if case .code = signInStep { return }
+        if case .working(let current, let since) = signInStep, current == step {
+            signInStep = .working(step, since: since)
+        } else {
+            signInStep = .working(step, since: .now)
+        }
+    }
+
+    private func requestCode() async -> String? {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                codeRequest?.resume(returning: nil)
+                codeRequest = continuation
+                codeRequests += 1
+                signInStep = .code(since: .now)
             }
-            for _ in 0..<200 {
-                try? await Task.sleep(for: .seconds(3))
-                guard !Task.isCancelled else { return }
-                _ = try? await checkAccount()
-                if account == .signedIn {
-                    working = nil
-                    return
-                }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.resumeCode(nil) }
+        }
+    }
+
+    private func resumeCode(_ code: String?) {
+        let request = codeRequest
+        codeRequest = nil
+        request?.resume(returning: code)
+    }
+
+    private func finishSignIn(_ result: AccountSignIn.Result) async {
+        signInStep = .working(.verifying, since: .now)
+        // Confirm the session the same way installs will read it. A session that can't be read back
+        // means the Keychain refused to keep it, which deserves its own explanation.
+        if let confirmed = try? await checkAccount(), !confirmed {
+            signInStep = .failed(.keychain)
+            return
+        }
+        account = .signedIn
+        UserDefaults.standard.set(true, forKey: Preference.signedInBefore)
+        signInStep = .done(name: result.name)
+    }
+
+    /// The preview walks through the same sheet without a helper or an account. A password containing
+    /// "wrong" fails, an email containing "offline" can't reach Apple, and the code 000000 is refused.
+    private func simulateSignIn(email: String, password: String) {
+        signInTask = Task { [weak self] in
+            defer { self?.signInTask = nil }
+            self?.signInStep = .working(.preparing, since: .now)
+            guard (try? await Task.sleep(for: .seconds(1.5))) != nil, let self else { return }
+            if email.lowercased().contains("offline") {
+                signInStep = .failed(.network)
+                return
             }
-            working = nil
-            if account != .signedIn { error = "Luna didn’t see the sign-in finish. Choose Check Account when ready." }
+            if password.lowercased().contains("wrong") {
+                signInStep = .failed(.incorrectCredentials(appleMessage: "Your Apple Account or password was entered incorrectly."))
+                return
+            }
+            guard let code = await requestCode() else { return }
+            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            if code == "000000" {
+                signInStep = .failed(.codeRejected)
+            } else {
+                account = .signedIn
+                signInStep = .done(name: nil)
+            }
         }
     }
 
@@ -317,7 +461,6 @@ final class PreparationModel {
     func cancel() {
         guard busy else { return }
         task?.cancel()
-        poll?.cancel()
         working = "Cancelling…"
     }
 

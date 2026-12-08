@@ -8,6 +8,7 @@ struct PreparationView: View {
     var compact = false
     var sections: Sections = .all
     @State private var confirmSignOut = false
+    @State private var showSignIn = false
 
     enum Sections { case all, account, installation }
 
@@ -19,7 +20,7 @@ struct PreparationView: View {
                     .accessibilityAddTraits(.isHeader)
             }
             if preparation.isFixture {
-                Text("This preview uses sample data. Downloads and account actions are disabled.")
+                Text("This preview uses sample data. Downloads are off and sign-in is simulated.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             // Nothing Luna can do fixes a missing enrollment, so it comes first and isn't buried below the rest.
@@ -57,6 +58,7 @@ struct PreparationView: View {
             }
         }
         .task { await preparation.refresh() }
+        .sheet(isPresented: $showSignIn) { AccountSignInView(preparation: preparation) }
         .confirmationDialog("Disconnect this Apple Account?", isPresented: $confirmSignOut) {
             Button("Sign Out", role: .destructive) { Task { await preparation.signOut() } }
         } message: {
@@ -110,8 +112,8 @@ struct PreparationView: View {
                 Button("Sign Out…") { confirmSignOut = true }
                     .disabled(actionsDisabled)
             case .signedOut, .failed:
-                Button("Connect…") { Task { await preparation.connectAccount() } }
-                    .disabled(actionsDisabled || preparation.tools[.ipatool]?.isReady != true)
+                Button("Sign In…") { showSignIn = true }
+                    .disabled(!preparation.canSignIn)
                 Button("Check Account") { Task { await preparation.refresh() } }
                     .disabled(actionsDisabled)
             default:
@@ -149,7 +151,7 @@ struct PreparationView: View {
     private var accountDetail: String {
         switch preparation.account {
         case .signedIn: "Connected. Luna sees only that a session exists."
-        case .signedOut: "Not connected. Sign in through ipatool’s hidden prompt."
+        case .signedOut: "Not signed in. Sign in to download and update apps."
         case .checking: "Checking…"
         case .failed(let message): message
         case .unknown: "Not checked."

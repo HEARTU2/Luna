@@ -34,7 +34,9 @@ in that run. See the [CI log](https://github.com/HEARTU2/Luna/actions/runs/46760
 
 `./scripts/prepare-ui-fixture.sh` builds a sample-data copy of the app with its own identity, a
 temporary inventory and support folder, and the flags listed in [Development](../DEVELOPMENT.md).
-Account, helper, notification and install actions are disabled. It can show the first-run setup on a
+Helper, notification and install actions are disabled. Sign-in is simulated without contacting Apple:
+an email containing "offline" fails as a network error, a password containing "wrong" is refused, the
+code 000000 is rejected and any other code succeeds. It can show the first-run setup on a
 Mac with no enrollment, an interrupted replacement, and the update alert, but it can't prove that an
 install, a notification or a real update check works.
 

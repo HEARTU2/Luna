@@ -67,8 +67,9 @@ struct WelcomeView: View {
                 .frame(maxWidth: 380)
                 .fixedSize(horizontal: false, vertical: true)
             if current == .preparation {
+                // Tall enough to show the Apple Account row in the window's default size.
                 PrepScroll(preparation: model.preparation)
-                    .frame(maxHeight: 238)
+                    .frame(maxHeight: 280)
             }
             if current == .system {
                 let supported = PreparationModel.compatibleMac

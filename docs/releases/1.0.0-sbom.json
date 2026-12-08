@@ -24,20 +24,20 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "50a1b4ff327daed6624eac1cd33f7d45c3096ee94860680c7717f99757966082"
+          "content": "5c3233ab8d5a45b99853de2f909cb875ba59ec4e1e757ff2298e46848995d48b"
         }
       ],
       "properties": [
         {
           "name": "luna:build",
-          "value": "10"
+          "value": "11"
         },
         {
           "name": "luna:architecture",
           "value": "macOS arm64"
         }
       ],
-      "version": "0.5.2"
+      "version": "1.0.0"
     },
     "properties": [
       {
