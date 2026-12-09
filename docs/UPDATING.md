@@ -1,7 +1,7 @@
 # Updating Luna
 
-Luna looks for a newer version of itself on GitHub and tells you when it finds one. It never
-downloads or installs an update by itself.
+Luna looks for a newer version of itself on GitHub and tells you when it finds one. It installs an
+update only when you click **Install and Relaunch**; it never updates by itself.
 
 ## What you see
 
@@ -12,11 +12,24 @@ while open. If a newer eligible release exists, a window shows its version, date
 
 | Choice | What happens |
 | --- | --- |
-| **Download Update…** | Opens the release page in your browser. Download the disk image there and follow [Install Luna](INSTALL.md). |
+| **Install and Relaunch** | Downloads the disk image, checks it against Luna's release signing key, checks the app inside (bundle ID, version and code signature), keeps your current copy in `~/Library/Application Support/Luna/Previous Versions`, puts the new one in its place and reopens Luna. If anything fails, your current copy stays as it was. |
+| **View on GitHub** | Opens the release page. Download the disk image there and follow [Install Luna](INSTALL.md). |
 | **Remind Me Later** | Closes the window. Luna offers the same release again the next time it opens, and once a day while it stays open. |
 | **Don't Tell Me About This Version Again** | Luna stays quiet about this version. A newer version alerts again. |
 
 Closing the window with the Escape key counts as **Remind Me Later**.
+
+Install and Relaunch needs permission to replace Luna where it is (an administrator account for
+`/Applications`). If Luna can't, it says so and **View on GitHub** still works. Updates are only
+offered in place from Luna 1.1.2; earlier versions open the release page.
+
+### How an update is verified
+
+Each release has `Luna-<version>.dmg.sig`, an Ed25519 signature over the release tag and the disk
+image's SHA-256. The public key is built into Luna, and the private key stays on the release Mac.
+Luna downloads only from `github.com` and GitHub's release-asset hosts, rejects an image that is
+larger than expected, mounts it read-only and installs only a correctly signed Luna with the
+expected version.
 
 The window waits for a quiet moment. It never appears over an installation, an update batch, the
 first-run setup or another alert.

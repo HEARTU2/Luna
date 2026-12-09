@@ -12,12 +12,14 @@ describe requests Luna makes directly and requests made on its behalf by a helpe
 | Apple through ipatool | Apple Account sign-in, license requests you initiate, and authorized downloads. The sign-in sheet hands the email (as an argument) and the password and code (typed on a private pseudo-terminal with echo off) to ipatool only. Luna doesn't save or log them; ipatool keeps its session in your Keychain. |
 | GitHub helper release endpoints | Only if an included tool can't be set up: a download of the pinned, digest-verified release. Normally nothing is downloaded. |
 | `api.github.com` release listing | Luna's own update check: the repository name, and your read-only token if you saved one. No other identifier is sent. Luna asks again without the token if GitHub refuses it. |
-| `github.com` (your browser) | **Create Token on GitHub…** opens a prefilled form with the configured repository owner and permission. **Download Update…** opens the release page. The browser handles any GitHub sign-in. |
+| `github.com` (your browser) | **Create Token on GitHub…** opens a prefilled form with the configured repository owner and permission. **View on GitHub** opens the release page. The browser handles any GitHub sign-in. |
+| `github.com` release downloads | Only when you click **Install and Relaunch**: the release's disk image and its `.sig` file, following redirects only to GitHub's release-asset hosts. Nothing identifying is sent. |
 
 Luna uses temporary web sessions for catalog, image and release requests: no cookies, no stored
-credentials, no redirects for release requests. The App Store and your browser handle what
+credentials, no redirects for release listing requests. The App Store and your browser handle what
 they open in their own processes. The update check runs each time Luna opens and once a day while it
-stays open; turn it off in **Settings › Software Update**.
+stays open; turn it off in **Settings › Software Update**. The app update check also runs when Luna
+opens; turn that off with **Check when Luna opens** in **Settings › App Updates**.
 
 ## Local data
 

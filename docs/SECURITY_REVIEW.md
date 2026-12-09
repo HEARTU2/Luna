@@ -29,6 +29,28 @@ Its update check sends the optional read-only token only to `api.github.com`. Se
 
 From build 6 to 1.0.0, a new Mac could not create an enrollment.
 
+### Luna 1.1.2: in-app updates
+
+**Install and Relaunch** replaces Luna with a newer release. Trust comes from an Ed25519 key, not
+from GitHub: each release carries `Luna-<version>.dmg.sig`, a signature over
+`luna-update-v1\n<tag>\n<sha256 of the image>` made with a private key kept outside the repository
+on the release Mac. The public key is compiled into Luna.
+
+- Asset URLs are built from the configured repository and tag. Downloads follow redirects only to
+  `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, with a
+  size limit.
+- The image is mounted read-only. The app inside must have Luna's bundle ID, the release's version
+  and a valid code signature.
+- The new copy is staged beside the current one. The current copy moves to
+  `~/Library/Application Support/Luna/Previous Versions`, and is put back if the swap fails.
+- No administrator rights are requested; a Luna the person can't replace shows an error and the
+  release page.
+- Verified end to end from a 1.0.0 test build to 1.1.1 on another Mac, and by the
+  `LUNA_LIVE_UPDATE_APP` test.
+
+Still open: losing the signing key means future releases can't be offered in place until a build
+with a new key is installed by hand.
+
 ### Luna 1.1.0: enrollment creation redesigned
 
 `EnrollmentExport` brings creation back with a design in which root never executes or writes a path
