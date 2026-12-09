@@ -5,8 +5,8 @@
 Luna checks for macOS 14 or later on Apple silicon. The setup screen checks the two pinned
 preparation tools, whether an Apple Account session is available and whether this Mac has a saved
 enrollment. The two tools are included in Luna and set up by themselves; the setup screen only offers
-**Download** or **Choose…** if that fails. Use **Set Up Later** (or
-**Continue Without Installing** on a Mac with no enrollment) to browse and manage your library first.
+**Download** or **Choose…** if that fails. **Create Enrollment…** asks for an administrator password
+once. Use **Set Up Later** to browse and manage your library first.
 Return through **Help › Luna Setup…** or open **Settings › Apple Account** and **Settings › Installation**.
 
 ![First-run setup on a Mac with no saved enrollment](screenshots/onboarding-setup.png)
@@ -43,10 +43,10 @@ Because Apple doesn't say whether the password or the code was wrong, a refused 
 
 ![A sign-in Apple didn't accept, with steps to fix it](screenshots/signin-failed.png)
 
-Luna never asks for administrator access. Creating or replacing the private enrollment is turned off
-because it ran a helper as administrator from a user-writable folder (see
-[security review](SECURITY_REVIEW.md)). Installation requires a saved enrollment. A Mac without one can browse and manage its library. See
-[Install Luna](INSTALL.md#what-works-on-a-new-mac).
+Creating the enrollment is Luna's only administrator request, and only **Create Enrollment…** starts
+it. Root runs a private, digest-checked copy of UnfairPlay and writes nothing in your folders (see
+[security review](SECURITY_REVIEW.md)). A Mac without an enrollment can browse and manage its
+library. See [Create the enrollment](INSTALL.md#create-the-enrollment).
 
 ## Search and app details
 

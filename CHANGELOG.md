@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0 (12) · create the enrollment on a new Mac
+
+### Added
+- **Create Enrollment…** in setup and **Settings › Installation** makes this Mac's preparation
+  enrollment with one administrator password, so a Mac that never had one can install apps. Only the
+  button starts it. Root copies UnfairPlay into a private root-only folder, checks the pinned SHA-256
+  of that copy, runs it there and hands the snapshot back; Luna saves it 0600 in its private folder.
+  Root never runs or writes a file in your folders. An unusable snapshot is kept beside the new one.
+  See the [security review](docs/SECURITY_REVIEW.md#luna-110-enrollment-creation-redesigned).
+
+### Fixed
+- **Continue stayed greyed out after signing in.** On a Mac without an enrollment, setup could never
+  finish; it now continues once the tools are ready and the account is connected. An account check
+  that started before sign-in could also finish after it and report signed out; only the newest
+  check now counts.
+- **Install and Update are greyed out** on a Mac without an enrollment, with a tip saying where to
+  create one, instead of starting and stopping at "Setup Required".
+- Luna checks the enrollment at launch, not only when setup is open.
+
 ## 1.0.0 (11) · sign in inside Luna
 
 ### Added

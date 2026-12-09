@@ -23,12 +23,6 @@ struct PreparationView: View {
                 Text("This preview uses sample data. Downloads are off and sign-in is simulated.")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            // Nothing Luna can do fixes a missing enrollment, so it comes first and isn't buried below the rest.
-            let enrollmentFirst = preparation.cannotInstallHere && sections != .account
-            if enrollmentFirst {
-                enrollmentRow
-                Divider()
-            }
             if sections != .account {
                 toolRow(.ipatool)
                 toolRow(.unfairplay)
@@ -36,7 +30,7 @@ struct PreparationView: View {
             }
             if sections != .installation { accountRow }
             if sections == .all { Divider() }
-            if sections != .account, !enrollmentFirst { enrollmentRow }
+            if sections != .account { enrollmentRow }
             if let working = preparation.working {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -135,6 +129,11 @@ struct PreparationView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 10)
+            if preparation.cannotInstallHere {
+                Button("Create Enrollment…") { Task { await preparation.createEnrollment() } }
+                    .disabled(!preparation.canCreateEnrollment)
+                    .help("Asks for an administrator password once to read this Mac’s App Store enrollment.")
+            }
         }
     }
 
@@ -163,8 +162,10 @@ struct PreparationView: View {
         case .ready(let models):
             models == 1 ? "Ready. One private model stays on this Mac."
                 : "Ready. \(models) private models stay on this Mac."
-        case .missing: "None saved, and Luna can’t create one. Installing apps is turned off on this Mac. Searching and managing apps still work."
-        case .unusable: "The saved enrollment is unreadable or has unsafe permissions, and Luna can’t replace it. Installing apps is turned off."
+        case .missing: preparation.creatingEnrollment
+            ? "Waiting for the administrator password…"
+            : "None saved. Installing apps needs one. Create Enrollment asks for an administrator password once; the enrollment stays private on this Mac."
+        case .unusable: "The saved enrollment is unreadable or has unsafe permissions. Create a new one to install apps; Luna keeps the old file beside it."
         case .failed(let message): message
         case .unknown: "Checking…"
         }

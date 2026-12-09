@@ -11,8 +11,8 @@ public enum UnfairPlayError: LocalizedError, Equatable {
         switch self {
         case .missingHelper: "UnfairPlay is needed to prepare downloaded apps. Download it in Settings."
         case .unverifiedHelper: "This UnfairPlay copy doesn’t match the pinned release. Download it again or choose the official 0.4.0 build."
-        case .enrollment: "Luna couldn’t use this Mac’s saved enrollment. Creating or replacing one is turned off in this build."
-        case .missingEnrollment: "This Mac has no usable saved enrollment, and creating one is turned off in this build."
+        case .enrollment: "Luna couldn’t use this Mac’s saved enrollment. Create a new one in Settings › Installation."
+        case .missingEnrollment: "This Mac has no usable saved enrollment. Create one in Settings › Installation."
         case .missingModel: "This app uses a license Luna hasn’t seen yet. Preparation will recover it."
         case .ambiguousModel: "Two enrollment models match this app. Remove one in Settings and try again."
         case .timeout: "Preparation took too long. Check free space and try again."

@@ -7,20 +7,32 @@ private let repository = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
 /// Luna runs helpers that live in folders the signed-in person, and so any of their processes, can
-/// write. None of them may run with administrator rights. This reads source, so it never prompts.
-@Test func noSourcePathRequestsAdministratorPrivileges() throws {
+/// write. Only `EnrollmentExport.swift` may ask for administrator rights, and it runs a root-owned,
+/// digest-checked copy (see EnrollmentExportTests). This reads source, so it never prompts.
+@Test func onlyEnrollmentExportRequestsAdministratorPrivileges() throws {
     let sources = repository.appendingPathComponent("Sources", isDirectory: true)
     let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
     #expect(files.count > 10)
-    let forbidden = ["with administrator privileges", "osascript", "AuthorizationExecuteWithPrivileges",
-                     "SMJobBless", "SMAppService.daemon", "/usr/bin/sudo", "export-enrollment"]
+    let neverAllowed = ["AuthorizationExecuteWithPrivileges", "SMJobBless", "SMAppService.daemon", "/usr/bin/sudo"]
+    let exportOnly = ["with administrator privileges", "osascript", "export-enrollment"]
+    var exportFiles = 0
     for file in files {
         let text = try String(contentsOf: file, encoding: .utf8)
-        for phrase in forbidden {
+        for phrase in neverAllowed {
+            #expect(!text.contains(phrase), "\(file.lastPathComponent) contains \(phrase)")
+        }
+        if file.lastPathComponent == "EnrollmentExport.swift" {
+            exportFiles += 1
+            #expect(text.components(separatedBy: "with administrator privileges").count == 2,
+                    "exactly one administrator request")
+            continue
+        }
+        for phrase in exportOnly {
             #expect(!text.contains(phrase), "\(file.lastPathComponent) contains \(phrase)")
         }
     }
+    #expect(exportFiles == 1)
 }
 
 /// Gatekeeper decides what a quarantined app may do. Luna must not remove that attribution.

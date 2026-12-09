@@ -27,9 +27,28 @@ Its update check sends the optional read-only token only to `api.github.com`. Se
 
 ## Consequence of F1
 
-A Mac that already has a saved enrollment or model keeps working. A new Mac cannot create one, and an
-existing one cannot be replaced. Re-enabling this requires a design in which root never executes or
-writes a user-controlled path, and an independent review. That work was not attempted.
+From build 6 to 1.0.0, a new Mac could not create an enrollment.
+
+### Luna 1.1.0: enrollment creation redesigned
+
+`EnrollmentExport` brings creation back with a design in which root never executes or writes a path
+the signed-in person controls:
+
+| F1 problem | 1.1.0 design |
+| --- | --- |
+| Root ran the helper from a user-writable folder. | Root copies the helper into a new `mktemp -d` folder under `/private/var/tmp` (root-owned, 0700) and runs only that copy. |
+| Digest checked only at location time. | Root hashes the copy it is about to run and exits with status 86 on any mismatch, before running it. Luna also checks before asking, to avoid a pointless prompt. |
+| User-writable output path. | UnfairPlay writes only inside the root folder with `HOME` and `TMPDIR` pointed there and a cleared environment. Root prints the snapshot as Base64 between markers; Luna, as the person, saves it with `O_EXCL` and moves it into place with `RENAME_EXCL`. |
+| Started automatically from an install. | Only the **Create Enrollment…** button starts it. Install stays disabled until an enrollment exists. |
+| Prompt could stay open 15 minutes. | Five-minute limit. |
+
+The script text is compiled into Luna and passed to `osascript` as an argument; no script file is read.
+`onlyEnrollmentExportRequestsAdministratorPrivileges` keeps the one request in `EnrollmentExport.swift`.
+Offline tests run the script with a stand-in helper, including a pin mismatch that must not execute.
+The real administrator export was run once into a temporary folder on macOS 15 (December 8, 2026).
+
+**Still open:** an independent review of this design, and an end-to-end Create Enrollment plus install
+on a Mac that never had an enrollment.
 
 **Builds older than the fix still contain F1.** Exclude the old 0.2.0 and 0.3.0 ZIPs and affected
 recovery builds from distribution.

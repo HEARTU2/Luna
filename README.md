@@ -2,7 +2,7 @@
 
 Luna is a native Mac app for finding iPhone and iPad apps and installing them on an Apple silicon
 Mac. Search the App Store, see what is already installed, or prepare an authorized app for
-installation on a Mac with an existing preparation enrollment.
+installation once the Mac has a preparation enrollment, which Luna creates with one administrator prompt.
 
 ![Luna's main window with installed apps](docs/screenshots/home-light.png)
 
@@ -32,11 +32,11 @@ Luna has no telemetry and no account of its own. See [Privacy](docs/PRIVACY.md).
 ## Requirements
 
 - A Mac with **Apple silicon** running **macOS 14 Sonoma or later**.
-- Installation requires a preparation enrollment already saved on the Mac. Store downloads also
+- Installation requires this Mac's preparation enrollment. Store downloads also
   require an Apple Account session. Individual installs can request a license for a confirmed free
   app. Paid apps and batch updates require an existing license.
-- **Luna cannot create or replace an enrollment.** A Mac without one can search and manage its
-  library. See [What works on a new Mac](docs/INSTALL.md#what-works-on-a-new-mac).
+- **Create Enrollment…** in setup or **Settings › Installation** makes one. It asks for an
+  administrator password once. See [Create the enrollment](docs/INSTALL.md#create-the-enrollment).
 
 ## Install
 

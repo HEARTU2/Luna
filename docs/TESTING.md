@@ -51,7 +51,8 @@ restore, kills a child process at six points (Swift 6.2 or later), restores by h
 | --- | --- |
 | Update alert | In the preview: appears at launch, shows the notes, **Don't Tell Me About This Version Again** closes it and it stays quiet, the menu command shows it again, **Remind Me Later** closes it, **Alert Me Again** in Settings clears the skip. |
 | Installer | The disk image opens with the arrow, steps and help file in light and dark system appearance on macOS 15.8. The packaged executable matches the build and the signature verifies. |
-| Setup without an enrollment | The preview shows the enrollment first with plain wording and **Continue Without Installing**. |
+| Setup without an enrollment | The preview shows **Create Enrollment…** and lets setup continue once tools and account are ready. |
+| Enrollment export | Offline tests run the administrator script with a stand-in helper: a pin mismatch never runs it, the work folder is removed, AppleScript quoting survives `osascript`. `LUNA_LIVE_ENROLLMENT=1` runs the real administrator export into a temporary folder; verified on macOS 15 on December 8, 2026. |
 
 ## Not established
 
@@ -59,7 +60,7 @@ restore, kills a child process at six points (Swift 6.2 or later), restores by h
 | --- | --- |
 | Real update check | Fixture and recorded responses cover release discovery and token handling. A live in-app check still needs verification. |
 | Clean host | Installing from the downloaded disk image on a second Mac, macOS 14, and the Gatekeeper dialogs there. |
-| New-host installation | Not possible: Luna can't create an enrollment. |
+| New-host installation | Create Enrollment followed by an install on a Mac that never had an enrollment. |
 | Runtime | Sign-in, entitlements, push, iCloud, storage and data continuity of converted apps, which vary by app. |
 | Acquisition | Account changes, expired sessions, unowned paid apps, storefront mismatches and the App Store handoff against real accounts. |
 | Interface | VoiceOver speech, notification delivery on every Mac, the full resize and appearance matrix. |

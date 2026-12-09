@@ -24,10 +24,10 @@ Sign in to GitHub in your browser if the release requires access.
 3. Open Terminal, go to the folder that holds both files and run:
 
    ```sh
-   shasum -a 256 -c Luna-1.0.0.dmg.sha256
+   shasum -a 256 -c Luna-1.1.0.dmg.sha256
    ```
 
-   It prints `Luna-1.0.0.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
+   It prints `Luna-1.1.0.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
    both files and download them again.
 
 ## Install
@@ -71,7 +71,7 @@ Apple's own description of this approval is at
 
 The first time Luna opens it sets up its tools by itself and walks through a short setup. You can skip
 the walkthrough and return through **Help › Luna Setup…**. The only parts that need you are connecting
-an Apple Account, and an enrollment that must already exist on the Mac.
+an Apple Account and creating the enrollment.
 
 1. **Check this Mac.** Apple silicon and macOS 14 or later.
 2. **Set up installation**, which has three parts:
@@ -80,30 +80,37 @@ an Apple Account, and an enrollment that must already exist on the Mac.
    | --- | --- |
    | Tools | `ipatool` and UnfairPlay are inside Luna. The first time it opens, Luna checks each against a SHA-256 built into the app and sets it up in a private folder. You do nothing. If an included copy can't be set up, **Download** fetches the same release from GitHub. |
    | Apple Account | **Sign In…** opens Luna's sign-in sheet. Enter your Apple Account, password and the verification code Apple sends. The first sign-in on a Mac can take a few minutes. **Didn’t get a code?** shows how to get one from Settings. |
-   | Enrollment | A private file saved on this Mac that preparation needs. Luna can use one that exists. It can't create one. |
+   | Enrollment | A private file saved on this Mac that preparation needs. **Create Enrollment…** makes it with one administrator password. See below. |
 
    ![Setup on a Mac that has no saved enrollment](screenshots/onboarding-setup.png)
 
 3. **Explore Luna.**
 
-## What works on a new Mac
+## Create the enrollment
 
-A Mac that has never had a Luna preparation enrollment can:
+Preparing an app needs this Mac's App Store enrollment, which only an administrator can read. Click
+**Create Enrollment…** in setup or **Settings › Installation** and enter an administrator password.
+Luna asks only when you click; an install never asks.
 
-- search the App Store and read listings,
-- see and manage the apps already on it, including protection, notes, export and update checks,
-- check for new Luna releases.
+While you approve it, root:
 
-It can't install an app, because installing needs an enrollment and Luna can't create one. The setup
-screen, **Settings › Installation** and the install window all say so.
+1. makes a new folder that only root can open,
+2. copies UnfairPlay into it and checks that copy against the SHA-256 built into Luna, refusing to
+   run anything else,
+3. runs `unfairplay export-enrollment` into that folder, hands the snapshot back to Luna and deletes
+   the folder.
 
-Luna dropped enrollment creation after a security review found that it ran a helper as administrator
-from a folder any process of yours could write to. A replacement needs a redesign and an independent
-review, which hasn't happened. See [Security review](SECURITY_REVIEW.md).
+Luna then saves the snapshot as a 0600 file in its 0700 preparation folder. It never leaves the Mac.
+If a snapshot exists but is unusable, Luna keeps it beside the new one as
+`enrollment.snapshot.unusable`.
+
+If the export fails, sign in to the Mac App Store, open an app installed from it once, and try again.
+Until an enrollment exists, Luna can search the App Store, manage installed apps and check for
+updates, but Install and Update stay greyed out.
 
 A reinstall or update of Luna leaves the saved enrollment in its application support folder.
-Keep `~/Library/Application Support/Luna/Preparation` if you need to install apps. Luna cannot
-recreate the enrollment it holds.
+Keep `~/Library/Application Support/Luna/Preparation` if you need to install apps. Luna can create a
+new enrollment, but saved models are rebuilt one app at a time.
 
 ## Update Luna
 

@@ -19,7 +19,7 @@ struct WelcomeView: View {
             switch self {
             case .welcome: "Find and manage iPhone and iPad apps from a single window."
             case .system: "Luna requires an Apple silicon Mac running macOS 14 or later."
-            case .preparation: "Luna sets up its two tools by itself. Installing apps also needs an Apple Account and an enrollment already saved on this Mac, which Luna can’t create."
+            case .preparation: "Luna sets up its two tools by itself. Installing apps also needs an Apple Account and this Mac’s enrollment, which takes an administrator password once."
             case .done: "Search by name or paste an App Store link. Find installed apps and their compatibility information below search."
             }
         }
@@ -78,8 +78,8 @@ struct WelcomeView: View {
             }
             HStack {
                 if step > 0 && !model.preparation.busy { Button("Back") { step -= 1 } }
-                if current == .preparation && !model.preparation.isReady {
-                    Button(model.preparation.cannotInstallHere ? "Continue Without Installing" : "Set Up Later") { step += 1 }
+                if current == .preparation && !model.preparation.setupComplete {
+                    Button("Set Up Later") { step += 1 }
                         .disabled(model.preparation.busy)
                 }
                 Button(current.nextLabel) {
@@ -87,7 +87,7 @@ struct WelcomeView: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
-                .disabled((current == .preparation && (!model.preparation.isReady || model.preparation.busy)) ||
+                .disabled((current == .preparation && (!model.preparation.setupComplete || model.preparation.busy)) ||
                           (current == .system && !PreparationModel.compatibleMac))
             }
             .padding(.top, 4)
