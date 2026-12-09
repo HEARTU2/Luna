@@ -58,7 +58,8 @@ guide, including macOS 14, is in [Install Luna](docs/INSTALL.md).
 ## Updates
 
 With automatic checks enabled, Luna looks for a newer release when it opens and daily while it
-stays open. The update alert opens the release page in your browser or lets you defer or skip a version.
+stays open. **Install and Relaunch** downloads the update, verifies its signature, keeps your current copy
+and reopens Luna. You can also open the release page, defer, or skip a version.
 
 ![The update alert](docs/screenshots/update-alert.png)
 

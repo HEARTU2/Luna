@@ -46,6 +46,46 @@ struct LunaUpdateView: View {
     let model: LunaModel
     let release: LunaRelease
     @Environment(\.dismiss) private var dismiss
+    @State private var installing: String?
+    @State private var failure: String?
+    @State private var task: Task<Void, Never>?
+
+    private func install() {
+        guard let repository = model.releases.repository, let identifier = Bundle.main.bundleIdentifier else {
+            failure = LunaUpdateError.notInstallable.localizedDescription
+            return
+        }
+        failure = nil
+        installing = "Downloading…"
+        let app = Bundle.main.bundleURL
+        let backups = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Luna/Previous Versions", isDirectory: true)
+        let tag = release.tag
+        task = Task {
+            do {
+                let installed = try await LunaUpdater.install(tag: tag, repository: repository, replacing: app,
+                                                              backups: backups, bundleIdentifier: identifier) { phase in
+                    Task { @MainActor in
+                        installing = switch phase {
+                        case .downloading(let bytes) where bytes > 0:
+                            "Downloading… \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"
+                        case .downloading: "Downloading…"
+                        case .verifying: "Checking the signature…"
+                        case .installing: "Installing…"
+                        }
+                    }
+                }
+                installing = "Relaunching…"
+                try LunaUpdater.relaunch(installed)
+                NSApp.terminate(nil)
+            } catch is CancellationError {
+                installing = nil
+            } catch {
+                installing = nil
+                failure = error.localizedDescription
+            }
+        }
+    }
 
     var body: some View {
         let changes = ReleaseNotes.blocks(release.notes)
@@ -72,19 +112,30 @@ struct LunaUpdateView: View {
                 .background(.background, in: RoundedRectangle(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)) }
             }
-            Text("Download Update opens the release on GitHub. Quit Luna before you replace it; macOS asks you to approve the new copy once.")
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button("Remind Me Later") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Download Update…") {
-                    NSWorkspace.shared.open(release.url)
-                    dismiss()
+            if let installing {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(installing).font(.callout)
                 }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
+            } else if let failure {
+                Label(failure, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Install and Relaunch downloads the update, checks its signature against Luna’s release key, keeps your current copy and reopens Luna.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button("View on GitHub") { NSWorkspace.shared.open(release.url) }
+                    .buttonStyle(.link)
+                Spacer()
+                Button("Remind Me Later") { task?.cancel(); dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Install and Relaunch") { install() }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(installing != nil || model.managementBusy)
             }
             Button("Don’t Tell Me About This Version Again") {
                 model.releases.skip(release)

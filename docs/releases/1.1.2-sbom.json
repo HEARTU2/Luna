@@ -24,7 +24,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "225672ab0d23c1afe2e3938ac36f696f595ec354c17578f3466c508465395ea4"
+          "content": "d0354e5f07dba00e387e42f700e3fa47c395b3ed48f97cf0e96c80afac724809"
         }
       ],
       "properties": [
@@ -46,7 +46,7 @@
       },
       {
         "name": "luna:dmg-sha256",
-        "value": "4adcb75f31308612bd305f900283b3b96352ddea9f1c2217e57ec431b6899f06"
+        "value": "9c1c04648ef0bf3511f72d6eebbf731b94a34c792cb11a07fa1e7b6e672285b9"
       }
     ]
   },

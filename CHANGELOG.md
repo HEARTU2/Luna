@@ -8,6 +8,10 @@
   stayed disabled. On a Mac without an enrollment that left no way to create one.
 
 ### Added
+- **Luna updates itself.** The update alert's **Install and Relaunch** downloads the new disk image,
+  checks its Ed25519 signature against Luna's built-in release key, checks the app inside, keeps the
+  current copy under `~/Library/Application Support/Luna/Previous Versions` and reopens Luna. A
+  failure leaves the current copy in place. **View on GitHub** still opens the release page.
 - **App updates are checked when Luna opens.** A new **Check when Luna opens** switch under
   **Settings › App Updates** (on by default) checks installed apps once per launch, alongside the
   daily or weekly schedule. Luna's own update check already runs at launch and can be turned off

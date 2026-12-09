@@ -127,7 +127,8 @@ groups the result of a batch.
 ## Updating Luna itself
 
 With automatic checks enabled, Luna checks GitHub when it opens and daily while it stays open.
-You can open the release page, be reminded later, or skip a version. **Settings › Software Update**
+**Install and Relaunch** downloads, verifies and installs the update, keeping your current copy, then
+reopens Luna. You can also open the release page, be reminded later, or skip a version. **Settings › Software Update**
 holds the update controls and optional token for a repository that requires access.
 See [Updating Luna](UPDATING.md).
 
