@@ -224,6 +224,7 @@ private struct UpdateSettings: View {
             Picker("Check for newer versions", selection: $model.frequency) {
                 ForEach(CheckFrequency.allCases) { Text($0.title).tag($0) }
             }
+            Toggle("Check when Luna opens", isOn: $model.checksWhenOpened)
             LabeledContent("Last checked") {
                 if let date = model.currentReport?.checkedAt {
                     Text(date, format: .dateTime.day().month().hour().minute())
@@ -233,7 +234,7 @@ private struct UpdateSettings: View {
             }
             Button("Check Now") { model.checkVersions() }
                 .disabled(model.isFixture || model.checkingVersions || model.apps.isEmpty || model.batchRunning)
-            Text("Scheduled app checks run while Luna is open and send app identifiers to Apple’s catalog.")
+            Text("App checks run when Luna opens and on the schedule above, and send app identifiers to Apple’s catalog.")
                 .font(.callout).foregroundStyle(.secondary)
             Section("Notifications") {
                 ForEach(LunaNotifications.Kind.allCases.filter { $0 != .releases || model.releases.isConfigured }) { kind in

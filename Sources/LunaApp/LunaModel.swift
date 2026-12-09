@@ -114,6 +114,11 @@ final class LunaModel {
             checkIfDue()
         }
     }
+    /// Checks installed apps for newer versions once per launch, after the library is read.
+    var checksWhenOpened: Bool {
+        didSet { defaults.set(checksWhenOpened, forKey: Preference.checkWhenOpened) }
+    }
+    @ObservationIgnored private var checkedSinceOpening = false
     var showsDockBadge: Bool {
         didSet {
             defaults.set(showsDockBadge, forKey: "showsAppUpdatesInDock")
@@ -188,6 +193,7 @@ final class LunaModel {
         compatibilityNotes = notesStore.load() ?? [:]
         storefront = defaults.string(forKey: Preference.storefront).flatMap(Storefront.init) ?? .system
         frequency = defaults.string(forKey: Preference.frequency).flatMap(CheckFrequency.init) ?? .manual
+        checksWhenOpened = defaults.object(forKey: Preference.checkWhenOpened) as? Bool ?? true
         notifications = LunaNotifications(isFixture: fixtureDirectory != nil)
         showsDockBadge = defaults.object(forKey: "showsAppUpdatesInDock") as? Bool ?? true
         releases = LunaReleases.monitor(isFixture: fixtureDirectory != nil)
@@ -293,6 +299,17 @@ final class LunaModel {
                 openIPA([package])
             }
             updateBadge()
+            checkWhenOpenedOrIfDue()
+        }
+    }
+
+    /// The first library read after launch checks versions when that's turned on; later reads (after
+    /// an install, say) only run the schedule.
+    private func checkWhenOpenedOrIfDue() {
+        if checksWhenOpened, !checkedSinceOpening, !isFixture, !apps.isEmpty {
+            checkedSinceOpening = true
+            checkVersions(automatic: true)
+        } else {
             checkIfDue()
         }
     }
