@@ -65,6 +65,7 @@ struct SearchResults: View {
             } else {
                 Button("Install") { model.startInstall(app) }
                     .disabled(model.installation.busy || model.installationUnavailable)
+                    .help(model.installationHelp)
             }
         }
     }
@@ -135,6 +136,7 @@ struct ListingDetailView: View {
                     Button("Install") { model.startInstall(app) }
                         .buttonStyle(.borderedProminent)
                         .disabled(model.installation.busy || model.installationUnavailable)
+                        .help(model.installationHelp)
                 }
             }
         }

@@ -12,7 +12,7 @@
 | Sign-in shows **Setting up sign-in on this Mac** for minutes | Normal for the first sign-in on a Mac. Keep the sheet open. If it stops with **Luna can’t reach Apple**, check the network, VPN, content filter or DNS. |
 | **Luna couldn’t save the sign-in** | macOS asked whether `ipatool` may use the Keychain and it was refused or missed. Sign in again and choose **Always Allow**. |
 | A paid app cannot be downloaded | Check whether the account already owns it and whether the storefront matches the listing. Review the official listing in the App Store. |
-| **No saved enrollment**, or the install buttons explain that installing is off | Luna can't create an enrollment (it ran a helper as administrator and was removed for security). A Mac that never had one can search and manage apps but not install them. Never delete `~/Library/Application Support/Luna/Preparation` on a Mac that has one. |
+| **No saved enrollment**, or Install is greyed out | Click **Create Enrollment…** in **Settings › Installation** and enter an administrator password. If it fails, sign in to the Mac App Store, open an app from it once, and try again. Never delete `~/Library/Application Support/Luna/Preparation` on a Mac that has one. |
 | **The app is still running** | Save your work in that app, quit it and run the update again. |
 | An IPA is rejected | Obtain a fresh, authorized package and check the bundle identifier and version. Luna rejects malformed archives, unsupported code and mismatched identities. |
 | A download stalls or storage is low | Check the network and free storage. **Try Again** is available for selected transient failures before installation. |

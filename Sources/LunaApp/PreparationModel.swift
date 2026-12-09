@@ -10,7 +10,7 @@ enum PreparationError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .needsAccount: "Connect an Apple Account before installing."
-        case .needsEnrollment: "This Mac has no saved enrollment, and Luna can’t create one, so it can’t install apps."
+        case .needsEnrollment: "This Mac has no saved enrollment yet. Create one in Settings › Installation, then install again."
         case .components: "Luna couldn’t set up its preparation tools."
         }
     }
@@ -60,8 +60,13 @@ final class PreparationModel {
     }
 
     private(set) var modelCount = 0
+    @ObservationIgnored private var accountCheck = 0
 
-    var busy: Bool { task != nil }
+    var busy: Bool { task != nil || creatingEnrollment }
+    private(set) var creatingEnrollment = false
+    var canCreateEnrollment: Bool {
+        !isFixture && cannotInstallHere && tools[.unfairplay]?.isReady == true && unfairplay != nil && !busy
+    }
     var isReady: Bool {
         guard Self.compatibleMac, tools[.ipatool]?.isReady == true, tools[.unfairplay]?.isReady == true,
               account == .signedIn else { return false }
@@ -69,17 +74,24 @@ final class PreparationModel {
         // recover a new one.
         return enrollment.isReady || modelCount > 0
     }
-    /// True when the only thing missing is an enrollment, which Luna can't create.
+    /// True when there is no usable enrollment or model, so installing waits for Create Enrollment.
     var cannotInstallHere: Bool {
         switch enrollment {
         case .missing, .unusable: modelCount == 0
         default: false
         }
     }
+    /// Everything the person can do here is done: the tools are ready and the account is connected.
+    /// On a Mac without an enrollment that is as far as setup goes, so first-run setup may continue.
+    var setupComplete: Bool {
+        if isReady { return true }
+        return cannotInstallHere && tools[.ipatool]?.isReady == true && tools[.unfairplay]?.isReady == true
+            && account == .signedIn
+    }
     var firstIncomplete: String? {
         if tools[.ipatool]?.isReady != true || tools[.unfairplay]?.isReady != true { return "Download Luna’s preparation tools." }
         if account != .signedIn { return "Connect your Apple Account." }
-        if !enrollment.isReady, modelCount == 0 { return "No saved enrollment. Luna can’t create one." }
+        if !enrollment.isReady, modelCount == 0 { return "Create an enrollment for this Mac." }
         return nil
     }
 
@@ -226,6 +238,33 @@ final class PreparationModel {
         }
     }
 
+    /// Luna's one administrator operation, started only by the person's click. See `EnrollmentExport`.
+    func createEnrollment() async {
+        guard canCreateEnrollment, let tool = unfairplay else { return }
+        creatingEnrollment = true
+        error = nil
+        let paths = self.paths
+        let prompt = "Luna needs to read this Mac’s App Store enrollment once so it can prepare the apps you install."
+        do {
+            _ = try await background {
+                try EnrollmentExport.create(helper: tool.executable, paths: paths, prompt: prompt)
+            }
+        } catch EnrollmentExportError.cancelled {
+        } catch is CancellationError {
+        } catch {
+            self.error = error.localizedDescription
+        }
+        creatingEnrollment = false
+        await checkEnrollment()
+    }
+
+    /// Reads the saved enrollment without touching the tools or the account, so the main window knows
+    /// at launch whether installing is possible here.
+    func refreshEnrollment() async {
+        guard !isFixture, Self.compatibleMac, !busy else { return }
+        await checkEnrollment()
+    }
+
     private func checkEnrollment() async {
         do {
             try paths.make()
@@ -248,13 +287,19 @@ final class PreparationModel {
             account = .unknown
             throw AcquisitionError.missingHelper
         }
+        // A check that started before a sign-in finished can answer after it with the old, signed-out
+        // session. Only the newest check may set the account state.
+        accountCheck += 1
+        let generation = accountCheck
         account = .checking
         do {
             let status = try await background { try provider.accountStatus() }
+            guard generation == accountCheck else { return account == .signedIn }
             account = status == .storedSession ? .signedIn : .signedOut
             if account == .signedIn { UserDefaults.standard.set(true, forKey: Preference.signedInBefore) }
             return account == .signedIn
         } catch {
+            guard generation == accountCheck else { return account == .signedIn }
             account = .failed(error.localizedDescription)
             throw error
         }
@@ -442,6 +487,7 @@ final class PreparationModel {
         guard !isFixture, let ipatool, !busy else { return }
         do {
             try await background { try ipatool.signOut() }
+            accountCheck += 1
             account = .signedOut
         } catch {
             account = .failed(error.localizedDescription)

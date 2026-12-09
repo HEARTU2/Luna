@@ -59,8 +59,9 @@ when a saved token is absent or refused.
 ## Trust boundaries
 
 Treat catalogs, remote notes, artwork, packages, local bundle metadata and helper output as untrusted.
-Verify helper archive and executable digests against their pins, again before each run. Nothing
-runs with administrator rights. Keep raw helper output, credentials, licenses and enrollment material out of
+Verify helper archive and executable digests against their pins, again before each run. Only
+`EnrollmentExport` runs with administrator rights: a root-owned, digest-checked copy of UnfairPlay in a
+root-only folder, started by a click, with the snapshot returned on standard output. Keep raw helper output, credentials, licenses and enrollment material out of
 diagnostics and export. Use no-follow inventory paths and revalidate identity before mutations.
 Storage uses descriptor-relative traversal of regular files on the bundle volume. It measures
 allocated blocks, with no claim about reclaimable APFS space or associated data ownership.

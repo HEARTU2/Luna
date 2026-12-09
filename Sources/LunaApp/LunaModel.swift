@@ -235,7 +235,10 @@ final class LunaModel {
             self.refreshInventory()
         }
         releases.checkAtLaunch()
-        Task { await preparation.setUpIncludedTools() }
+        Task {
+            await preparation.setUpIncludedTools()
+            await preparation.refreshEnrollment()
+        }
         scheduleTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(900))
@@ -389,7 +392,15 @@ final class LunaModel {
 
     // MARK: Installation
 
-    var installationUnavailable: Bool { isFixture || batchRunning || movingToTrash }
+    var installationUnavailable: Bool {
+        isFixture || batchRunning || movingToTrash || preparation.cannotInstallHere
+    }
+    /// Why Install and Update are greyed out on a Mac that can't install, for their help tags.
+    var installationHelp: String {
+        preparation.cannotInstallHere
+            ? "Create this Mac’s enrollment in Settings › Installation to install apps."
+            : ""
+    }
     var managementBusy: Bool { installation.busy || batchRunning || movingToTrash || preparation.busy }
 
     private var operationsReady: Bool {
