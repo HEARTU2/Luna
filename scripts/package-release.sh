@@ -42,7 +42,7 @@ ditto "$app" "$stage/Luna.app"
 ln -s /Applications "$stage/Applications"
 textutil -convert rtf packaging/how-to-open.html -output "$stage/How to Open Luna.rtf"
 swift scripts/make-dmg-background.swift "$work/art"
-cp "$work/art/background.png" "$stage/.background/background.png"
+cp "$work/art/background.pdf" "$stage/.background/background.pdf"
 
 hdiutil create -quiet -volname "$volume" -srcfolder "$stage" -fs HFS+ -format UDRW -ov "$work/layout.dmg"
 mounted="$(hdiutil attach -readwrite -noverify -noautoopen "$work/layout.dmg" | awk -F'\t' '/\/Volumes\//{print $NF}' | tail -1)"
@@ -64,7 +64,7 @@ tell application "Finder"
         set arrangement of options to not arranged
         set icon size of options to 112
         set text size of options to 12
-        set background picture of options to file ".background:background.png"
+        set background picture of options to file ".background:background.pdf"
         delay 1
         set position of item "Luna.app" of container window to {170, 168}
         set position of item "Applications" of container window to {510, 168}

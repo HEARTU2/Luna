@@ -132,7 +132,7 @@ struct PreparationView: View {
             if preparation.cannotInstallHere {
                 Button("Create Enrollment…") { Task { await preparation.createEnrollment() } }
                     .disabled(!preparation.canCreateEnrollment)
-                    .help("Asks for an administrator password once to read this Mac’s App Store enrollment.")
+                    .help("Asks for an administrator password once to read this Mac’s App Store enrollment. It stays private on this Mac.")
             }
         }
     }
@@ -160,11 +160,14 @@ struct PreparationView: View {
     private var enrollmentDetail: String {
         switch preparation.enrollment {
         case .ready(let models):
-            models == 1 ? "Ready. One private model stays on this Mac."
-                : "Ready. \(models) private models stay on this Mac."
+            switch models {
+            case 0: "Ready. It stays private on this Mac."
+            case 1: "Ready. One private model stays on this Mac."
+            default: "Ready. \(models) private models stay on this Mac."
+            }
         case .missing: preparation.creatingEnrollment
-            ? "Waiting for the administrator password…"
-            : "None saved. Installing apps needs one. Create Enrollment asks for an administrator password once; the enrollment stays private on this Mac."
+            ? "Creating the enrollment. Enter an administrator password when macOS asks."
+            : "None saved. Installing apps needs one, made once with an administrator password."
         case .unusable: "The saved enrollment is unreadable or has unsafe permissions. Create a new one to install apps; Luna keeps the old file beside it."
         case .failed(let message): message
         case .unknown: "Checking…"

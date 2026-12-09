@@ -43,7 +43,7 @@ struct WelcomeView: View {
     }
 
     @Bindable var model: LunaModel
-    @State private var step = 0
+    @State private var step = UIFixture.welcomeStep
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -67,9 +67,9 @@ struct WelcomeView: View {
                 .frame(maxWidth: 380)
                 .fixedSize(horizontal: false, vertical: true)
             if current == .preparation {
-                // Tall enough to show the Apple Account row in the window's default size.
+                // Tall enough to show every row, enrollment last, in the window's default size.
                 PrepScroll(preparation: model.preparation)
-                    .frame(maxHeight: 280)
+                    .frame(maxHeight: 320)
             }
             if current == .system {
                 let supported = PreparationModel.compatibleMac
@@ -78,7 +78,7 @@ struct WelcomeView: View {
             }
             HStack {
                 if step > 0 && !model.preparation.busy { Button("Back") { step -= 1 } }
-                if current == .preparation && !model.preparation.setupComplete {
+                if current == .preparation && !model.preparation.isReady {
                     Button("Set Up Later") { step += 1 }
                         .disabled(model.preparation.busy)
                 }
@@ -87,7 +87,7 @@ struct WelcomeView: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
-                .disabled((current == .preparation && (!model.preparation.setupComplete || model.preparation.busy)) ||
+                .disabled((current == .preparation && (!model.preparation.isReady || model.preparation.busy)) ||
                           (current == .system && !PreparationModel.compatibleMac))
             }
             .padding(.top, 4)

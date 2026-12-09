@@ -2,6 +2,18 @@ import LunaCore
 import SwiftUI
 
 enum UIFixture {
+    /// Preview-only starting points for setup screenshots: `LunaFixtureWelcomeStep` (0–3),
+    /// `LunaFixtureAccount` ("signedIn") and `LunaFixtureEnrollment` ("ready" or "creating").
+    static var welcomeStep: Int {
+        min(max(Bundle.main.object(forInfoDictionaryKey: "LunaFixtureWelcomeStep") as? Int ?? 0, 0), 3)
+    }
+    static var startsSignedIn: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "LunaFixtureAccount") as? String == "signedIn"
+    }
+    static var enrollmentState: String? {
+        Bundle.main.object(forInfoDictionaryKey: "LunaFixtureEnrollment") as? String
+    }
+
     static func listings(in region: Storefront) -> [StoreApp] {
         [
             listing(101, "Field Atlas", "field-atlas", "2.1.0",
