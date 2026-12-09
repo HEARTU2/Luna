@@ -9,6 +9,8 @@ enum Preference {
     static let helper = "ipAToolExecutable"
     static let unfairplay = "unfairplayExecutable"
     static let frequency = "updateCheckFrequency"
+    /// Whether app versions are checked once each time Luna opens, besides the schedule.
+    static let checkWhenOpened = "checkUpdatesWhenOpened"
     static let notifications = "notifyUpdates"
     static let announced = "announcedUpdates"
     static let sort = "installedSort"

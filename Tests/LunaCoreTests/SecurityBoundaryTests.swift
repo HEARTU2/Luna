@@ -57,3 +57,14 @@ private let repository = URL(fileURLWithPath: #filePath)
                 "quarantine removed from \(url.lastPathComponent)")
     }
 }
+
+/// Settings' buttons are disabled while `PreparationModel.busy`. Its inputs must be observed, or the
+/// window keeps the buttons grey after a check ends (Luna 1.1.1 on a Mac without an enrollment).
+@Test func preparationBusyStateIsObserved() throws {
+    let file = repository.appendingPathComponent("Sources/LunaApp/PreparationModel.swift")
+    let text = try String(contentsOf: file, encoding: .utf8)
+    for declaration in ["var task: Task<Void, Never>?", "var ipatool: AppleAcquisition?", "var unfairplay: UnfairPlay?"] {
+        let line = try #require(text.components(separatedBy: "\n").first { $0.contains(declaration) })
+        #expect(!line.contains("@ObservationIgnored"), "\(declaration) must be observed")
+    }
+}

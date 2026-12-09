@@ -97,7 +97,8 @@ with Command-Y shows the separate installation and removal history.
 
 **Check for App Updates** with Command-U compares installed marketing versions with the current
 storefront where the versions can be ordered. The Dock badge counts unprotected, unique installed
-copies with a newer listing. Catalog checks can run daily or weekly while Luna is open.
+copies with a newer listing. Luna also checks each time it opens; turn off **Check when Luna opens** under **Settings › App
+Updates** to stop that. Catalog checks can also run daily or weekly while Luna is open.
 
 ![Reviewing a batch of updates](screenshots/batch-review.png)
 

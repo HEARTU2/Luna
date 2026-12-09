@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.2 (14) · Settings buttons that stay usable
+
+### Fixed
+- **Settings buttons no longer stay greyed out.** Opening Settings starts a quick setup check. When it
+  finished, the window wasn't told, so **Choose…**, **Create Enrollment…** and the account buttons
+  stayed disabled. On a Mac without an enrollment that left no way to create one.
+
+### Added
+- **App updates are checked when Luna opens.** A new **Check when Luna opens** switch under
+  **Settings › App Updates** (on by default) checks installed apps once per launch, alongside the
+  daily or weekly schedule. Luna's own update check already runs at launch and can be turned off
+  under **Settings › Software Update**.
+
 ## 1.1.1 (13) · sharper installer, smoother enrollment setup
 
 ### Changed

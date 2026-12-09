@@ -49,9 +49,12 @@ final class PreparationModel {
     private(set) var downloadedBytes: Int64 = 0
     var error: String?
 
-    @ObservationIgnored private(set) var ipatool: AppleAcquisition?
-    @ObservationIgnored private(set) var unfairplay: UnfairPlay?
-    @ObservationIgnored private var task: Task<Void, Never>?
+    // Observed: `busy`, `canSignIn` and `canCreateEnrollment` read these, and Settings' buttons must
+    // turn back on the moment a check finishes. Ignored, the last change (`task = nil`) never redrew
+    // the window and every button stayed grey.
+    private(set) var ipatool: AppleAcquisition?
+    private(set) var unfairplay: UnfairPlay?
+    private var task: Task<Void, Never>?
     @ObservationIgnored private let defaults = UserDefaults.standard
 
     init(support: URL, isFixture: Bool = false) {
