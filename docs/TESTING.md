@@ -51,7 +51,7 @@ restore, kills a child process at six points (Swift 6.2 or later), restores by h
 | --- | --- |
 | Update alert | In the preview: appears at launch, shows the notes, **Don't Tell Me About This Version Again** closes it and it stays quiet, the menu command shows it again, **Remind Me Later** closes it, **Alert Me Again** in Settings clears the skip. |
 | Installer | The disk image opens with the arrow, steps and help file in light and dark system appearance on macOS 15.8. The packaged executable matches the build and the signature verifies. |
-| Setup without an enrollment | The preview shows **Create Enrollment…** and lets setup continue once tools and account are ready. |
+| Setup without an enrollment | The preview shows **Create Enrollment…**; **Continue** waits for it and **Set Up Later** skips. `LunaFixtureWelcomeStep`, `LunaFixtureAccount` and `LunaFixtureEnrollment` in the preview's Info.plist open the setup step signed in and with the enrollment missing, being created or ready; each state was captured on December 9, 2026. |
 | Enrollment export | Offline tests run the administrator script with a stand-in helper: a pin mismatch never runs it, the work folder is removed, AppleScript quoting survives `osascript`. `LUNA_LIVE_ENROLLMENT=1` runs the real administrator export into a temporary folder; verified on macOS 15 on December 8, 2026. |
 
 ## Not established

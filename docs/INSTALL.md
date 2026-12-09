@@ -24,10 +24,10 @@ Sign in to GitHub in your browser if the release requires access.
 3. Open Terminal, go to the folder that holds both files and run:
 
    ```sh
-   shasum -a 256 -c Luna-1.1.0.dmg.sha256
+   shasum -a 256 -c Luna-1.1.1.dmg.sha256
    ```
 
-   It prints `Luna-1.1.0.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
+   It prints `Luna-1.1.1.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
    both files and download them again.
 
 ## Install
@@ -99,6 +99,8 @@ While you approve it, root:
    run anything else,
 3. runs `unfairplay export-enrollment` into that folder, hands the snapshot back to Luna and deletes
    the folder.
+
+![The setup step with the enrollment ready](screenshots/onboarding-enrollment-ready.png)
 
 Luna then saves the snapshot as a 0600 file in its 0700 preparation folder. It never leaves the Mac.
 If a snapshot exists but is unusable, Luna keeps it beside the new one as

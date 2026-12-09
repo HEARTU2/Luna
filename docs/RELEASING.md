@@ -29,6 +29,10 @@ checksums. Preserve each component's license. A documentation-only update needs 
    ./scripts/package-release.sh
    ```
 
+   Then sign the image for the in-app updater with `swift scripts/sign-update.swift v<version>
+   dist/release/Luna-<version>.dmg` and upload `Luna-<version>.dmg.sig` with the release. The signing
+   key stays in `~/.luna-release` on the release Mac.
+
    Use `--no-layout` if no Finder session is available for package creation. The script writes the
    DMG and checksum to `dist/release/`, reopens the image, and checks the app signature,
    executable, build number, and helper pins.

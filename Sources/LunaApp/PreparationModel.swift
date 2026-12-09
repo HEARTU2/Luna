@@ -65,7 +65,7 @@ final class PreparationModel {
     var busy: Bool { task != nil || creatingEnrollment }
     private(set) var creatingEnrollment = false
     var canCreateEnrollment: Bool {
-        !isFixture && cannotInstallHere && tools[.unfairplay]?.isReady == true && unfairplay != nil && !busy
+        cannotInstallHere && tools[.unfairplay]?.isReady == true && (isFixture || unfairplay != nil) && !busy
     }
     var isReady: Bool {
         guard Self.compatibleMac, tools[.ipatool]?.isReady == true, tools[.unfairplay]?.isReady == true,
@@ -80,13 +80,6 @@ final class PreparationModel {
         case .missing, .unusable: modelCount == 0
         default: false
         }
-    }
-    /// Everything the person can do here is done: the tools are ready and the account is connected.
-    /// On a Mac without an enrollment that is as far as setup goes, so first-run setup may continue.
-    var setupComplete: Bool {
-        if isReady { return true }
-        return cannotInstallHere && tools[.ipatool]?.isReady == true && tools[.unfairplay]?.isReady == true
-            && account == .signedIn
     }
     var firstIncomplete: String? {
         if tools[.ipatool]?.isReady != true || tools[.unfairplay]?.isReady != true { return "Download Luna’s preparation tools." }
@@ -118,8 +111,14 @@ final class PreparationModel {
             let ready = Self.compatibleMac && isFixture
             tools = ready ? [.ipatool: .ready(version: Tool.ipatool.version), .unfairplay: .ready(version: Tool.unfairplay.version)]
                 : [.ipatool: .missing, .unfairplay: .missing]
-            account = .signedOut
-            enrollment = .missing
+            // Keep what the preview's simulated sign-in and enrollment changed.
+            if account == .unknown || !isFixture {
+                account = isFixture && UIFixture.startsSignedIn ? .signedIn : .signedOut
+            }
+            if enrollment == .unknown || !isFixture {
+                enrollment = isFixture && UIFixture.enrollmentState == "ready" ? .ready(models: 0) : .missing
+                creatingEnrollment = isFixture && UIFixture.enrollmentState == "creating"
+            }
             return
         }
         if let task { await task.value; return }
@@ -240,7 +239,16 @@ final class PreparationModel {
 
     /// Luna's one administrator operation, started only by the person's click. See `EnrollmentExport`.
     func createEnrollment() async {
-        guard canCreateEnrollment, let tool = unfairplay else { return }
+        guard canCreateEnrollment else { return }
+        if isFixture {
+            // The preview pretends the password was entered and the export succeeded.
+            creatingEnrollment = true
+            try? await Task.sleep(for: .seconds(1.5))
+            creatingEnrollment = false
+            enrollment = .ready(models: 0)
+            return
+        }
+        guard let tool = unfairplay else { return }
         creatingEnrollment = true
         error = nil
         let paths = self.paths

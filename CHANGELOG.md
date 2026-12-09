@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.1 (13) · sharper installer, smoother enrollment setup
+
+### Changed
+- **The installer window is sharp on Retina displays.** The disk image background is now a vector PDF
+  instead of a 1x bitmap, so the "drag Luna to Applications" window no longer looks soft. (Finder
+  draws a 2x bitmap or HiDPI TIFF background at double size, so those don't work.)
+- **Setup waits for the enrollment.** On the setup step, **Continue** turns on once the tools, the
+  Apple Account and the enrollment are all ready. **Set Up Later** still skips ahead.
+
+### Fixed
+- The enrollment's description no longer gets cut off at the bottom of the setup step.
+- While the enrollment is being created, its row says to enter the administrator password when macOS
+  asks. A new enrollment reads "Ready" instead of "0 private models".
+
 ## 1.1.0 (12) · create the enrollment on a new Mac
 
 ### Added

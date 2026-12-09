@@ -91,10 +91,27 @@ func render(scale: CGFloat) throws -> Data {
     return data
 }
 
+func renderPDF(to url: URL) throws {
+    var box = CGRect(x: 0, y: 0, width: width, height: height)
+    guard let cg = CGContext(url as CFURL, mediaBox: &box, nil) else { throw CocoaError(.fileWriteUnknown) }
+    cg.beginPDFPage(nil)
+    NSGraphicsContext.saveGraphicsState()
+    cg.translateBy(x: 0, y: height)
+    cg.scaleBy(x: 1, y: -1)
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
+    draw()
+    NSGraphicsContext.restoreGraphicsState()
+    cg.endPDFPage()
+    cg.closePDF()
+}
+
 do {
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-    // Finder shows a 144 dpi picture at twice its size, so the window background is drawn at 1x.
+    // Finder sizes a bitmap background by its pixels and ignores its resolution, so a 2x image (or the
+    // 2x half of a HiDPI TIFF) fills the window at twice its size. A PDF keeps its 680 x 480 point size
+    // and stays sharp on every display. The PNG is kept for previews.
     try render(scale: 1).write(to: output.appendingPathComponent("background.png"))
+    try renderPDF(to: output.appendingPathComponent("background.pdf"))
 } catch {
     FileHandle.standardError.write(Data("Couldn’t draw the background: \(error)\n".utf8))
     exit(1)

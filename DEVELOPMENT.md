@@ -32,6 +32,7 @@ Applications folders, your Keychain, GitHub or an account. Flags:
 | `--dark` | Dark appearance. |
 | `--recovery` | Add an interrupted replacement to Operation Manager. |
 | `--update` | Answer the update check with a sample newer release, so the alert and settings can be seen. |
+| `LunaFixtureWelcomeStep`, `LunaFixtureAccount`, `LunaFixtureEnrollment` | Info.plist keys, not flags: open setup at a step (0–3), signed in (`signedIn`), and with the enrollment `ready` or `creating`. Used for the setup screenshots. |
 | `--captures` | For documentation screenshots: hide tester-only hints, such as the simulated sign-in's trigger words, and fill the sign-in sheet with a sample address. |
 
 The app screenshots in `docs/screenshots` come from this preview. The installer screenshot shows the
