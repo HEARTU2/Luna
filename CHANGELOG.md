@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Progress bars with percentages.** Installing or updating an app, updating Luna, downloading a
+  helper and Update All show a native progress bar and percentage instead of a spinner. Downloads
+  show "12 MB of 340 MB", and every step shows how long it has been running, so a stalled step is
+  easy to spot. App updates look up the store's listed size so their downloads can show a
+  percentage too. Short, unmeasurable work (search, sign-in, checks) keeps the spinner.
+
 ## 1.1.2 (14) · Settings buttons that stay usable
 
 ### Fixed

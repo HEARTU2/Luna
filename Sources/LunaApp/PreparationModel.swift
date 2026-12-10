@@ -46,7 +46,8 @@ final class PreparationModel {
     private(set) var account = AccountState.unknown
     private(set) var enrollment = EnrollmentStatus.unknown
     private(set) var working: String?
-    private(set) var downloadedBytes: Int64 = 0
+    /// The helper download in progress, if any.
+    private(set) var transfer: ByteProgress?
     var error: String?
 
     // Observed: `busy`, `canSignIn` and `canCreateEnrollment` read these, and Settings' buttons must
@@ -170,20 +171,20 @@ final class PreparationModel {
 
     private func install(_ tool: Tool) async {
         error = nil
-        downloadedBytes = 0
+        transfer = nil
         tools[tool] = .checking
         work("Downloading \(label(tool))…")
         do {
             try paths.make()
             if tool == .ipatool {
-                let provider = try await AppleAcquisition.install(into: paths.helpers) { [weak self] bytes in
-                    Task { @MainActor [weak self] in self?.downloadedBytes = bytes }
+                let provider = try await AppleAcquisition.install(into: paths.helpers) { [weak self] progress in
+                    Task { @MainActor [weak self] in self?.transfer = progress }
                 }
                 ipatool = provider
                 defaults.removeObject(forKey: tool.preference)
             } else {
-                let provider = try await UnfairPlay.install(into: paths.helpers) { [weak self] bytes in
-                    Task { @MainActor [weak self] in self?.downloadedBytes = bytes }
+                let provider = try await UnfairPlay.install(into: paths.helpers) { [weak self] progress in
+                    Task { @MainActor [weak self] in self?.transfer = progress }
                 }
                 try await background { try provider.checkVersion() }
                 unfairplay = provider
@@ -198,7 +199,7 @@ final class PreparationModel {
             }
         }
         working = nil
-        downloadedBytes = 0
+        transfer = nil
     }
 
     private func loadState(downloadMissing: Bool) async {

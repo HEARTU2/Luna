@@ -82,7 +82,6 @@ struct InstallationView: View {
             PreparationView(preparation: preparation, compact: true)
         case .downloading(let name):
             progress("Downloading \(name) from Apple…")
-            if flow.downloadedBytes > 0 { downloadProgress }
         case .reading:
             progress("Checking the archive, identity and code…")
         case .decrypting:
@@ -137,16 +136,8 @@ struct InstallationView: View {
     }
 
     private func progress(_ text: String) -> some View {
-        HStack(spacing: 10) {
-            ProgressView().controlSize(.small)
-            Text(text)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var downloadProgress: some View {
-        let received = ByteCountFormatter.string(fromByteCount: flow.downloadedBytes, countStyle: .file)
-        return Text("\(received) received").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+        OperationProgress(label: text, fraction: flow.progressFraction, detail: flow.transferDetail,
+                          since: flow.stageStarted)
     }
 
     private var existingCopy: InstalledApp? {

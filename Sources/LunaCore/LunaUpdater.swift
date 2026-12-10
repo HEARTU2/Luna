@@ -31,7 +31,7 @@ public enum LunaUpdater {
     static let downloadHosts: Set<String> = ["github.com", "objects.githubusercontent.com",
                                              "release-assets.githubusercontent.com"]
 
-    public enum Phase: Equatable, Sendable { case downloading(Int64), verifying, installing }
+    public enum Phase: Equatable, Sendable { case downloading(ByteProgress), verifying, installing }
 
     public static func message(tag: String, digest: String) -> Data {
         Data("luna-update-v1\n\(tag)\n\(digest)".utf8)
@@ -78,7 +78,7 @@ public enum LunaUpdater {
         defer { try? FileManager.default.removeItem(at: work) }
         let image = work.appendingPathComponent("Luna.dmg")
         let signatureFile = work.appendingPathComponent("Luna.dmg.sig")
-        phase(.downloading(0))
+        phase(.downloading(ByteProgress(received: 0)))
         try await download(urls.signature, to: signatureFile, limit: 4096) { _ in }
         try await download(urls.image, to: image, limit: sizeLimit) { phase(.downloading($0)) }
         phase(.verifying)
@@ -94,7 +94,7 @@ public enum LunaUpdater {
     // MARK: Download
 
     static func download(_ url: URL, to destination: URL, limit: Int64,
-                         progress: @escaping @Sendable (Int64) -> Void) async throws {
+                         progress: @escaping @Sendable (ByteProgress) -> Void) async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
@@ -124,16 +124,16 @@ public enum LunaUpdater {
         } catch {
             throw LunaUpdateError.download
         }
-        progress(size)
+        progress(ByteProgress(received: size, expected: size))
     }
 
     private final class Progress: NSObject, URLSessionDownloadDelegate {
-        let report: @Sendable (Int64) -> Void
-        init(_ report: @escaping @Sendable (Int64) -> Void) { self.report = report }
+        let report: @Sendable (ByteProgress) -> Void
+        init(_ report: @escaping @Sendable (ByteProgress) -> Void) { self.report = report }
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                         totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
             if totalBytesWritten > LunaUpdater.sizeLimit { downloadTask.cancel() }
-            report(totalBytesWritten)
+            report(ByteProgress(written: totalBytesWritten, expectedToWrite: totalBytesExpectedToWrite))
         }
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
     }

@@ -6,6 +6,7 @@ welcome=false
 appearance=Light
 recovery=false
 update=false
+progress=false
 captures=false
 for argument in "$@"; do
     case "$argument" in
@@ -13,8 +14,9 @@ for argument in "$@"; do
         --dark) appearance=Dark ;;
         --recovery) recovery=true ;;
         --update) update=true ;;
+        --progress) progress=true ;;
         --captures) captures=true ;;
-        *) printf 'Usage: %s [--welcome] [--dark] [--recovery] [--update] [--captures]\n' "$0" >&2; exit 2 ;;
+        *) printf 'Usage: %s [--welcome] [--dark] [--recovery] [--update] [--progress] [--captures]\n' "$0" >&2; exit 2 ;;
     esac
 done
 swift build --configuration debug --arch arm64 --product Luna >&2
@@ -31,6 +33,7 @@ plist=/usr/libexec/PlistBuddy
 plutil -insert LunaFixtureWelcome -bool "$welcome" "$luna/Contents/Info.plist"
 plutil -insert LunaFixtureAppearance -string "$appearance" "$luna/Contents/Info.plist"
 plutil -insert LunaFixtureUpdate -bool "$update" "$luna/Contents/Info.plist"
+plutil -insert LunaFixtureProgress -bool "$progress" "$luna/Contents/Info.plist"
 plutil -insert LunaFixtureCaptures -bool "$captures" "$luna/Contents/Info.plist"
 iconset="$fixture/Luna.iconset"
 mkdir "$iconset"

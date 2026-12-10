@@ -37,8 +37,15 @@ final class InstallationFlow {
     }
 
     private(set) var state: State = .idle {
-        didSet { saveProgress() }
+        didSet {
+            if stageKey(state) != stageKey(oldValue) { stageStarted = .now }
+            saveProgress()
+        }
     }
+    /// When the current step began, for the elapsed time under the progress bar.
+    private(set) var stageStarted = Date.now
+    /// The App Store's listed size of the package being downloaded, when known.
+    private(set) var expectedBytes: Int64?
     private(set) var currentReceipt: OperationReceipt?
     private(set) var cancellationRequested = false
     private(set) var placementStarted = false
@@ -78,6 +85,45 @@ final class InstallationFlow {
     }
 
     var busy: Bool { operation != nil }
+
+    /// The whole operation's progress from 0 to 1, or nil when the current step can't be measured.
+    /// For a download, the download is most of the time; the steps after it each start at a fixed
+    /// point, so the bar always moves forward and only within a download does it move smoothly.
+    var progressFraction: Double? {
+        let downloads = isStoreOperation
+        let start: Double
+        switch state {
+        case .downloading:
+            guard let fraction = ByteProgress(received: downloadedBytes, expected: expectedBytes).fraction else { return nil }
+            return 0.7 * fraction
+        case .reading: start = downloads ? 0.70 : 0.0
+        case .decrypting: start = downloads ? 0.74 : 0.10
+        case .converting: start = downloads ? 0.82 : 0.35
+        case .installing: start = downloads ? 0.92 : 0.75
+        case .opening: start = downloads ? 0.97 : 0.92
+        default: return nil
+        }
+        return start
+    }
+
+    /// "12 MB of 340 MB" while downloading.
+    var transferDetail: String? {
+        guard case .downloading = state, downloadedBytes > 0 else { return nil }
+        return ByteProgress(received: downloadedBytes, expected: expectedBytes).description
+    }
+
+    private var isStoreOperation: Bool {
+        if case .store = origin { return true }
+        return false
+    }
+
+    private func stageKey(_ state: State) -> String {
+        switch state {
+        case .preparing(let text): "preparing:\(text)"
+        case .downloading: "downloading"
+        default: String(describing: state).components(separatedBy: "(").first ?? ""
+        }
+    }
     var title: String {
         if let replacing { return "Update \(replacing.name)" }
         return selected.map { "Install \($0.name)" } ?? "Install an IPA"
@@ -133,6 +179,33 @@ final class InstallationFlow {
         replacing = target
         origin = .local(url)
         start()
+    }
+
+    /// The preview's progress demonstration: the same states and progress as a store install, timed
+    /// by the clock. Nothing is downloaded or installed; it ends on an explanation.
+    func simulateInstall(_ app: StoreApp) {
+        guard preparation.isFixture, !busy else { return }
+        reset()
+        selected = app
+        origin = .store(app, appID: app.id)
+        expectedBytes = app.details.listedBytes ?? 18_473_000
+        operation = Task {
+            defer { operation = nil }
+            let total = expectedBytes ?? 0
+            state = .downloading(app.name)
+            for step in 1...40 {
+                try? await Task.sleep(for: .milliseconds(250))
+                if Task.isCancelled { return }
+                downloadedBytes = total * Int64(step) / 40
+            }
+            for next in [State.reading, .decrypting, .converting, .installing, .opening] {
+                state = next
+                try? await Task.sleep(for: .seconds(2))
+                if Task.isCancelled { return }
+            }
+            state = .message(Failure(message: "This preview only simulates installing \(app.name). Nothing was downloaded or installed.",
+                                     canRetry: false, storeURL: nil, retry: nil))
+        }
     }
 
     static func pickIPA() -> URL? {
@@ -207,7 +280,15 @@ final class InstallationFlow {
 
     private func runStore(_ app: StoreApp) async throws {
         guard let origin, case .store(_, let appID) = origin else { return }
-        try DiskSpace.check(listedBytes: selected?.details.listedBytes, available: DiskSpace.available())
+        // An update starts from the installed app, without the store's listing; ask for its size so
+        // the download can show a percentage. Without an answer the bar runs indeterminate.
+        var listed = selected?.details.listedBytes
+        if listed == nil {
+            listed = try? await catalog.lookup(bundleIDs: [app.bundleID], storefront: app.storefront)
+                .first(where: { $0.bundleID == app.bundleID })?.details.listedBytes
+        }
+        expectedBytes = listed
+        try DiskSpace.check(listedBytes: listed, available: DiskSpace.available())
         let package = try InstallationPackage()
         self.package = package
         var keep = false
@@ -574,6 +655,7 @@ final class InstallationFlow {
         appStoreApp = nil
         appStoreFinished = false
         downloadedBytes = 0
+        expectedBytes = nil
     }
 
     private func run(_ body: @escaping @MainActor () async throws -> Void) {

@@ -180,7 +180,7 @@ public enum Helpers {
     /// For building the app: puts the verified tool and its verified license in `directory`.
     /// A copy already there that still matches its pin is kept.
     public static func fetchForBundling(_ tool: HelperTool, into directory: URL,
-                                        progress: @escaping @Sendable (Int64) -> Void = { _ in }) async throws {
+                                        progress: @escaping @Sendable (ByteProgress) -> Void = { _ in }) async throws {
         if (try? verify(directory.appendingPathComponent(tool.id), as: tool)) == nil {
             try await install(tool, into: directory, progress: progress)
         }
@@ -215,7 +215,7 @@ public enum Helpers {
     /// it with private permissions. There is no fallback to a newer release.
     @discardableResult
     public static func install(_ tool: HelperTool, into directory: URL,
-                               progress: @escaping @Sendable (Int64) -> Void = { _ in }) async throws -> URL {
+                               progress: @escaping @Sendable (ByteProgress) -> Void = { _ in }) async throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
@@ -253,7 +253,7 @@ public enum Helpers {
         return destination
     }
 
-    private static func download(_ url: URL, progress: @escaping @Sendable (Int64) -> Void) async throws -> (URL, URLResponse) {
+    private static func download(_ url: URL, progress: @escaping @Sendable (ByteProgress) -> Void) async throws -> (URL, URLResponse) {
         var request = URLRequest(url: url)
         request.timeoutInterval = 120
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -287,14 +287,14 @@ public enum Helpers {
     }
 
     private final class DownloadProgress: NSObject, URLSessionTaskDelegate, Sendable {
-        let report: @Sendable (Int64) -> Void
+        let report: @Sendable (ByteProgress) -> Void
 
-        init(_ report: @escaping @Sendable (Int64) -> Void) { self.report = report }
+        init(_ report: @escaping @Sendable (ByteProgress) -> Void) { self.report = report }
 
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                         didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
                         totalBytesExpectedToWrite: Int64) {
-            report(totalBytesWritten)
+            report(ByteProgress(written: totalBytesWritten, expectedToWrite: totalBytesExpectedToWrite))
         }
     }
 }

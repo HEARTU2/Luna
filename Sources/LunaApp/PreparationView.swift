@@ -32,14 +32,10 @@ struct PreparationView: View {
             if sections == .all { Divider() }
             if sections != .account { enrollmentRow }
             if let working = preparation.working {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(working).font(.callout)
-                    if preparation.downloadedBytes > 0 {
-                        Text(ByteCountFormatter.string(fromByteCount: preparation.downloadedBytes, countStyle: .file))
-                            .font(.callout).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                    Spacer()
+                HStack(alignment: .center, spacing: 12) {
+                    OperationProgress(label: working, fraction: preparation.transfer?.fraction,
+                                      detail: preparation.transfer.flatMap { $0.received > 0 ? $0.description : nil },
+                                      compact: true)
                     Button("Cancel") { preparation.cancel() }
                 }
             }

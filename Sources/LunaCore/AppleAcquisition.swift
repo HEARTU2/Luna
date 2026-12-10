@@ -76,7 +76,7 @@ public struct AppleAcquisition: Sendable {
     }
 
     public static func install(into helpers: URL,
-                               progress: @escaping @Sendable (Int64) -> Void = { _ in }) async throws -> Self {
+                               progress: @escaping @Sendable (ByteProgress) -> Void = { _ in }) async throws -> Self {
         do {
             return Self(executable: try await Helpers.install(.ipatool, into: helpers, progress: progress))
         } catch let error as HelperError {

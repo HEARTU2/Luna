@@ -14,6 +14,12 @@ enum UIFixture {
         Bundle.main.object(forInfoDictionaryKey: "LunaFixtureEnrollment") as? String
     }
 
+    /// `LunaFixtureProgress`: the preview plays a simulated install so progress can be seen and
+    /// captured. Nothing is downloaded or installed.
+    static var simulatesInstall: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "LunaFixtureProgress") as? Bool == true
+    }
+
     static func listings(in region: Storefront) -> [StoreApp] {
         [
             listing(101, "Field Atlas", "field-atlas", "2.1.0",

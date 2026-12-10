@@ -219,6 +219,10 @@ final class LunaModel {
         guard scheduleTask == nil else { return }
         // A package opened at first launch keeps its sheet. The welcome appears on the next launch.
         if sheet == nil, waitingPackage == nil, !skipsWelcome, isFixture || !defaults.bool(forKey: Preference.welcome) { sheet = .welcome }
+        if isFixture, UIFixture.simulatesInstall, let app = UIFixture.listings(in: storefront).first {
+            installation.simulateInstall(app)
+            sheet = .installation
+        }
         NSApp.appearance = appearance.macAppearance
         let applicationRoot = isFixture
             ? Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Applications", isDirectory: true)
