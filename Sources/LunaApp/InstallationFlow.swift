@@ -564,7 +564,10 @@ final class InstallationFlow {
                          decrypted: URL? = nil) async throws -> URL {
         guard let tool = preparation.unfairplay else { throw UnfairPlayError.missingHelper }
         let input = decrypted ?? package.decryptedURL
-        _ = try await background { try tool.convert(decrypted: input, to: package.appURL) }
+        let app = package.appURL
+        _ = try await background { try tool.convert(decrypted: input, to: app) }
+        // Let the app find Swift libraries a Mac has only as Catalyst copies, such as CoreNFC's.
+        _ = try await background { try CatalystLibraryRepair.repair(app: app) }
         guard try ApplicationInstall.infoValue("CFBundleIdentifier", in: package.appURL) == report.bundleID,
               try ApplicationInstall.infoValue("CFBundleShortVersionString", in: package.appURL) == report.version,
               try ApplicationInstall.infoValue("CFBundleVersion", in: package.appURL) == report.build else {

@@ -304,6 +304,34 @@ final class LunaModel {
             }
             updateBadge()
             checkWhenOpenedOrIfDue()
+            repairConvertedAppsOnce()
+        }
+    }
+
+    @ObservationIgnored private var repairedThisLaunch = false
+
+    /// Apps converted by earlier Luna versions may miss Swift libraries a Mac has only as Catalyst
+    /// copies and close at launch. Checks each converted app once per launch and fixes it in place.
+    private func repairConvertedAppsOnce() {
+        guard !repairedThisLaunch, !isFixture, !installation.busy else { return }
+        repairedThisLaunch = true
+        let candidates = apps.filter { $0.layout == .flat && !$0.isProtected }
+            .filter { !InstallationFlow.isRunning(bundleID: $0.bundleID) }
+            .map { ($0.name, $0.bundleURL) }
+        guard !candidates.isEmpty else { return }
+        Task {
+            let repaired = await Task.detached(priority: .utility) {
+                candidates.compactMap { name, url -> String? in
+                    guard CatalystLibraryRepair.needsRepair(app: url),
+                          case .repaired = try? CatalystLibraryRepair.repair(app: url) else { return nil }
+                    return name
+                }
+            }.value
+            guard !repaired.isEmpty else { return }
+            let names = ListFormatter.localizedString(byJoining: repaired)
+            actionError = "Luna fixed \(names) so \(repaired.count == 1 ? "it opens" : "they open") on this Mac. "
+                + "\(repaired.count == 1 ? "It was" : "They were") missing a path to Swift libraries that macOS keeps for iPhone and iPad apps."
+            refreshInventory()
         }
     }
 

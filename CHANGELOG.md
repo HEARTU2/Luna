@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Fixed
+- **Installed apps that closed at launch with "cannot be opened because of a problem".** Some apps
+  and their bundled frameworks load Swift libraries, such as CoreNFC's, that a Mac has only as Mac
+  Catalyst copies in `/System/iOSSupport/usr/lib/swift`. The converted app never searched there, so
+  macOS stopped it at launch ("Library not loaded"). Luna now adds that folder to the app's library
+  search path when it's needed and signs the app again. Apps installed by earlier versions are
+  fixed the next time Luna opens.
 - **Creating the enrollment on a Mac that was never enrolled.** macOS writes its App Store enrollment
   record only after an **iPhone or iPad app** from the Mac App Store is installed and opened; a
   regular Mac app doesn't count. Luna used to advise opening "an app" and show one generic error.

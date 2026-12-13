@@ -312,7 +312,8 @@ enum ProcessRunner {
     }
 
     static func run(_ executable: URL, arguments: [String], environment: [String: String],
-                    timeout: Duration, outputLimit: Int = 1024 * 1024) throws -> Result {
+                    timeout: Duration, outputLimit: Int = 1024 * 1024,
+                    workingDirectory: URL? = nil) throws -> Result {
         try Task.checkCancellation()
         let process = Process()
         let stdout = Pipe()
@@ -325,6 +326,7 @@ enum ProcessRunner {
         process.executableURL = executable
         process.arguments = arguments
         process.environment = environment
+        if let workingDirectory { process.currentDirectoryURL = workingDirectory }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdout
         process.standardError = stderr
