@@ -63,16 +63,12 @@ public struct AppleAcquisition: Sendable {
                 }
             }
         }
-        let candidates = selected.map { [$0] } ?? [
-            URL(fileURLWithPath: "/opt/homebrew/bin/ipatool"),
-            URL(fileURLWithPath: "/usr/local/bin/ipatool"),
-            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/ipatool"),
-        ]
-        for candidate in candidates where FileManager.default.fileExists(atPath: candidate.path) {
-            if let executable = try? verify(candidate) { return Self(executable: executable) }
+        // Without Luna's private folder, only a copy chosen explicitly is used.
+        guard let selected, FileManager.default.fileExists(atPath: selected.path) else {
+            throw AcquisitionError.missingHelper
         }
-        throw candidates.contains(where: { FileManager.default.fileExists(atPath: $0.path) })
-            ? AcquisitionError.unverifiedHelper : AcquisitionError.missingHelper
+        guard let executable = try? verify(selected) else { throw AcquisitionError.unverifiedHelper }
+        return Self(executable: executable)
     }
 
     public static func install(into helpers: URL,

@@ -77,6 +77,12 @@ because of a problem". Both now explain themselves, and most launch failures are
   wait forever after a helper had already exited, leaving Luna stuck on a step. Luna now stops
   reading at the end of the helper's output and waits a bounded time for its exit status.
 
+### Changed
+- **Luna runs only its own tools.** ipatool and UnfairPlay come inside Luna and, if a copy fails its
+  check, are downloaded by Luna from their pinned releases. Luna no longer looks for copies installed
+  with Homebrew or in `/usr/local/bin` or `~/.local/bin`. **Choose…** in **Settings › Installation**
+  still accepts a copy you pick, if it matches the same SHA-256.
+
 ### For developers
 - `scripts/prepare-ui-fixture.sh` gains `--enrollment-failure`, `--launch-problem` and
   `--needs-newer-macos`, and `--progress` plays a simulated install.

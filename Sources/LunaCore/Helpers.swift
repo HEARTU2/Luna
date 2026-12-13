@@ -87,16 +87,6 @@ public enum Helpers {
         return FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder) && isFolder.boolValue ? folder : nil
     }
 
-    /// Standard places a person may already keep the tools. The private Luna folder is tried first by
-    /// callers; these only make an existing installation reusable.
-    public static func standardDirectories(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [URL] {
-        [
-            home.appendingPathComponent(".local/bin", isDirectory: true),
-            URL(fileURLWithPath: "/opt/homebrew/bin", isDirectory: true),
-            URL(fileURLWithPath: "/usr/local/bin", isDirectory: true),
-        ]
-    }
-
     public static func verify(_ url: URL, as tool: HelperTool) throws -> URL {
         let resolved = url.resolvingSymlinksInPath()
         guard url.isFileURL, FileManager.default.isExecutableFile(atPath: resolved.path),
@@ -105,12 +95,12 @@ public enum Helpers {
         return resolved
     }
 
-    /// Returns a verified copy. `selected` wins when it is present and valid.
+    /// Returns a verified copy: the one chosen in Settings when present and valid, otherwise Luna's own
+    /// in its private folder. Luna never looks for tools installed elsewhere (Homebrew, ~/.local/bin).
     public static func find(_ tool: HelperTool, selected: URL?, in directory: URL) throws -> URL {
         var candidates: [URL] = []
         if let selected { candidates.append(selected) }
         candidates.append(directory.appendingPathComponent(tool.id))
-        candidates += standardDirectories().map { $0.appendingPathComponent(tool.id) }
         var found = false
         for candidate in candidates where FileManager.default.fileExists(atPath: candidate.path) {
             found = true
