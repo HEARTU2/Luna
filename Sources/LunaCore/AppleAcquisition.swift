@@ -219,7 +219,7 @@ public struct AppleAcquisition: Sendable {
                 let grace = ContinuousClock.now.advanced(by: .seconds(1))
                 while process.isRunning && ContinuousClock.now < grace { usleep(20_000) }
                 if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                process.waitUntilExit()
+                process.waitForExit(limit: .seconds(2))
             }
             try? reader.close()
         }
@@ -242,7 +242,9 @@ public struct AppleAcquisition: Sendable {
             if count > 0 {
                 guard output.count + count <= 65_536 else { throw AcquisitionError.unavailable }
                 output.append(contentsOf: buffer.prefix(count))
-            } else if count == 0 && !process.isRunning {
+            } else if count == 0 {
+                // End of output: ipatool closed it by exiting. Don't wait for `isRunning`, which can
+                // lag by seconds on a busy Mac and would look like a stall.
                 break
             } else if count < 0 && errno != EAGAIN && errno != EINTR {
                 throw AcquisitionError.unavailable
@@ -262,7 +264,8 @@ public struct AppleAcquisition: Sendable {
             }
             if count <= 0 { usleep(75_000) }
         }
-        process.waitUntilExit()
+        // Bounded: if ipatool closed its output but keeps running, the download didn't succeed.
+        let status = process.exitStatus(limit: limits.stall ?? .seconds(30))
         var success = false
         var failure = AcquisitionError.unavailable
         for line in output.split(separator: 10) {
@@ -289,7 +292,7 @@ public struct AppleAcquisition: Sendable {
                 failure = .appleService
             }
         }
-        return Result(success: success && process.terminationStatus == 0, failure: failure)
+        return Result(success: success && status == 0, failure: failure)
     }
 
     /// `received` estimates downloaded bytes. ipatool fills `<name>.tmp` and sibling part folders, then

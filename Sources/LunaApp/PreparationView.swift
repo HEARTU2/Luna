@@ -12,6 +12,9 @@ struct PreparationView: View {
 
     enum Sections { case all, account, installation }
 
+    /// The guide or failure card under the enrollment row, so a scroll view can bring it into view.
+    static let enrollmentHelpID = "enrollment-help"
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !compact {
@@ -30,7 +33,16 @@ struct PreparationView: View {
             }
             if sections != .installation { accountRow }
             if sections == .all { Divider() }
-            if sections != .account { enrollmentRow }
+            if sections != .account {
+                enrollmentRow
+                if let failure = preparation.enrollmentFailure, !preparation.creatingEnrollment {
+                    EnrollmentFailureView(log: failure, preparation: preparation)
+                        .id(PreparationView.enrollmentHelpID)
+                } else if preparation.needsMobileAppFirst, !preparation.creatingEnrollment {
+                    EnrollmentGuideView(preparation: preparation)
+                        .id(PreparationView.enrollmentHelpID)
+                }
+            }
             if let working = preparation.working {
                 HStack(alignment: .center, spacing: 12) {
                     OperationProgress(label: working, fraction: preparation.transfer?.fraction,
@@ -48,6 +60,10 @@ struct PreparationView: View {
             }
         }
         .task { await preparation.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // Picks up an iPhone app installed from the App Store while Luna was in the background.
+            preparation.checkReadiness()
+        }
         .sheet(isPresented: $showSignIn) { AccountSignInView(preparation: preparation) }
         .confirmationDialog("Disconnect this Apple Account?", isPresented: $confirmSignOut) {
             Button("Sign Out", role: .destructive) { Task { await preparation.signOut() } }

@@ -18,8 +18,8 @@ struct WelcomeView: View {
         var detail: String {
             switch self {
             case .welcome: "Find and manage iPhone and iPad apps from a single window."
-            case .system: "Luna requires an Apple silicon Mac running macOS 14 or later."
-            case .preparation: "Luna sets up its two tools by itself. Installing apps also needs an Apple Account and this Mac’s enrollment, which takes an administrator password once."
+            case .system: "Luna checks what this Mac needs. Anything marked to do is explained in the next step."
+            case .preparation: "Luna sets up its two tools by itself. Then sign in with your Apple Account and create this Mac’s enrollment, which takes an administrator password once. Each step says what to do."
             case .done: "Search by name or paste an App Store link. Find installed apps and their compatibility information below search."
             }
         }
@@ -72,9 +72,11 @@ struct WelcomeView: View {
                     .frame(maxHeight: 320)
             }
             if current == .system {
-                let supported = PreparationModel.compatibleMac
-                Label(supported ? "This Mac meets the requirements" : "This Mac is unsupported",
-                      systemImage: supported ? "checkmark.circle" : "exclamationmark.triangle")
+                if let readiness = model.preparation.readiness {
+                    SetupChecklist(readiness: readiness)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
             }
             HStack {
                 if step > 0 && !model.preparation.busy { Button("Back") { step -= 1 } }
@@ -94,6 +96,10 @@ struct WelcomeView: View {
         }
         .padding(30)
         .frame(width: 520)
+        .task { model.preparation.checkReadiness() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.preparation.checkReadiness()
+        }
         .tint(lunaAccent(for: colorScheme))
     }
 }
@@ -102,10 +108,25 @@ private struct PrepScroll: View {
     let preparation: PreparationModel
 
     var body: some View {
-        ScrollView {
-            PreparationView(preparation: preparation, compact: true)
-                .padding(.horizontal, 4)
+        ScrollViewReader { proxy in
+            ScrollView {
+                PreparationView(preparation: preparation, compact: true)
+                    .padding(.horizontal, 4)
+            }
+            // The guide and failure cards sit below the rows; show them as soon as they appear.
+            .onChange(of: helpKey, initial: true) { _, key in
+                guard key != nil else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(150))
+                    withAnimation(.smooth) { proxy.scrollTo(PreparationView.enrollmentHelpID, anchor: .top) }
+                }
+            }
         }
+    }
+
+    private var helpKey: String? {
+        if let failure = preparation.enrollmentFailure { return "failure-\(failure.date.timeIntervalSince1970)" }
+        return preparation.needsMobileAppFirst ? "guide" : nil
     }
 }
 

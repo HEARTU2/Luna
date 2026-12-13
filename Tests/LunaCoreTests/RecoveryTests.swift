@@ -384,8 +384,10 @@ private func withTransaction(_ body: (Transaction) throws -> Void) throws {
         let fixture = root.appendingPathComponent("Fixture")
         var first: LunaSessionLock? = try LunaSessionLock(support: original)
         let independent = try LunaSessionLock(support: fixture)
+        // A plain Bool: handing the lock itself to #expect can keep it alive past `first = nil`.
+        let held = first != nil
         withExtendedLifetime(independent) {
-            #expect(first != nil)
+            #expect(held)
             #expect(throws: LunaSessionLock.Failure.inUse) { try LunaSessionLock(support: original) }
         }
         first = nil

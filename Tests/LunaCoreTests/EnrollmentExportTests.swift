@@ -12,15 +12,17 @@ private struct Fixture {
     let marker: URL
     let digest: String
 
-    init() throws {
+    init(failing message: String? = nil) throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         helper = folder.appendingPathComponent("unfairplay")
         marker = folder.appendingPathComponent("helper-ran")
+        let failure = message.map { "printf 'error: %s\\n' '\($0)' >&2; exit 1" } ?? ""
         let text = """
         #!/bin/sh
         /usr/bin/touch '\(marker.path)'
+        \(failure)
         out=""
         while [ $# -gt 0 ]; do [ "$1" = --output ] && out=$2; shift; done
         [ -n "$out" ] || exit 3
@@ -93,7 +95,59 @@ private struct Fixture {
 @Test func enrollmentPromptFailuresAreNamed() {
     #expect(EnrollmentExport.failure("execution error: User canceled. (-128)") == .cancelled)
     #expect(EnrollmentExport.failure("execution error: The command exited with a non-zero status. (86)") == .unverifiedHelper)
-    #expect(EnrollmentExport.failure("execution error: (87)") == .failed)
+    #expect(EnrollmentExport.failure("execution error: The command exited with a non-zero status. (87)")
+        == .helperFailed(details: ""))
+}
+
+@Test func enrollmentFailuresNameUnfairPlaysOwnCause() {
+    let missing = EnrollmentExport.failure("0:120: execution error: no enrollment SIDB found (87)")
+    #expect(missing == .notEnrolled(details: "no enrollment SIDB found"))
+    #expect(missing.suggestsAppStore)
+    #expect(missing.steps.contains { $0.contains("iPhone & iPad Apps") })
+    #expect(EnrollmentExport.failure("execution error: unsupported exported SIDB version (87)")
+        == .unsupportedState(details: "unsupported exported SIDB version"))
+    #expect(EnrollmentExport.failure("execution error: enrollment export requires a six-byte hardware identity (87)")
+        == .noHardwareIdentity(details: "enrollment export requires a six-byte hardware identity"))
+    // do shell script turns line feeds into carriage returns; the last lines are kept.
+    let multi = EnrollmentExport.failure("execution error: warning one\rsomething else broke (87)")
+    #expect(multi == .helperFailed(details: "warning one\nsomething else broke"))
+    // A failure before UnfairPlay ran is macOS's, not UnfairPlay's.
+    #expect(EnrollmentExport.failure("execution error: cp: permission denied (1)")
+        == .couldNotRun(details: "cp: permission denied"))
+    #expect(EnrollmentExport.failure("execution error: \(NSHomeDirectory())/x is missing (87)")
+        == .helperFailed(details: "~/x is missing"))
+}
+
+@Test func enrollmentScriptPassesTheHelpersErrorBack() throws {
+    let fixture = try Fixture(failing: "no enrollment SIDB found")
+    defer { fixture.remove() }
+    let script = EnrollmentExport.script(helper: fixture.helper, digest: fixture.digest, uid: getuid(), gid: getgid(),
+                                         workRoot: fixture.folder.path)
+    let apple = EnrollmentExport.appleScript(script, prompt: "Test", administrator: false)
+    let result = try ProcessRunner.run(URL(fileURLWithPath: "/usr/bin/osascript"), arguments: ["-e", apple],
+                                       environment: ["PATH": "/usr/bin:/bin"], timeout: .seconds(30))
+    #expect(result.status != 0)
+    #expect(EnrollmentExport.failure(String(decoding: result.errors, as: UTF8.self))
+        == .notEnrolled(details: "no enrollment SIDB found"))
+    #expect(fixture.leftovers.isEmpty)
+}
+
+@Test func enrollmentLogNamesTheFailureAndNothingPrivate() throws {
+    let log = EnrollmentLog(date: Date(timeIntervalSince1970: 0), lunaVersion: "1.1.2 (14)", macOSVersion: "27.2 (27C10)",
+                            macModel: "Mac14,2", unfairPlayVersion: "0.4.0", accountState: "signed in",
+                            error: .notEnrolled(details: "no enrollment SIDB found in \(NSHomeDirectory())"))
+    let text = log.text
+    #expect(text.contains("Result: This Mac isn’t enrolled with the App Store yet"))
+    #expect(text.contains("    no enrollment SIDB found in ~"))
+    #expect(text.contains("1. Open the App Store"))
+    #expect(text.contains("macOS: 27.2 (27C10)"))
+    #expect(!text.contains(NSHomeDirectory()))
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = try log.save(in: folder)
+    let mode = try #require(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int)
+    #expect(mode == 0o600)
+    #expect(!EnrollmentLog.systemVersion.isEmpty && !EnrollmentLog.model.isEmpty)
 }
 
 @Test func savedEnrollmentIsPrivateAndNeverReplacesAUsableOne() throws {

@@ -106,7 +106,7 @@ Luna then saves the snapshot as a 0600 file in its 0700 preparation folder. It n
 If a snapshot exists but is unusable, Luna keeps it beside the new one as
 `enrollment.snapshot.unusable`.
 
-If the export fails, sign in to the Mac App Store, open an app installed from it once, and try again.
+Before the export, macOS must have enrolled this Mac with the App Store. That happens the first time an **iPhone or iPad app** from the Mac App Store is installed and opened; a regular Mac app doesn't count. Luna checks for one and, if none is installed, shows a step-by-step guide with a link to a small free app. If the export still fails, Luna shows the cause, what to try, and an **Export Log…** button. The log is also saved to `~/Library/Logs/Luna/Enrollment.log`.
 Until an enrollment exists, Luna can search the App Store, manage installed apps and check for
 updates, but Install and Update stay greyed out.
 

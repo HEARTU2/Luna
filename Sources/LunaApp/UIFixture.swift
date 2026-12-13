@@ -3,7 +3,7 @@ import SwiftUI
 
 enum UIFixture {
     /// Preview-only starting points for setup screenshots: `LunaFixtureWelcomeStep` (0–3),
-    /// `LunaFixtureAccount` ("signedIn") and `LunaFixtureEnrollment` ("ready" or "creating").
+    /// `LunaFixtureAccount` ("signedIn") and `LunaFixtureEnrollment` ("ready", "creating" or "notEnrolled").
     static var welcomeStep: Int {
         min(max(Bundle.main.object(forInfoDictionaryKey: "LunaFixtureWelcomeStep") as? Int ?? 0, 0), 3)
     }

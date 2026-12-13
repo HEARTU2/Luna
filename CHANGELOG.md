@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Fixed
+- **Creating the enrollment on a Mac that was never enrolled.** macOS writes its App Store enrollment
+  record only after an **iPhone or iPad app** from the Mac App Store is installed and opened; a
+  regular Mac app doesn't count. Luna used to advise opening "an app" and show one generic error.
+  UnfairPlay's own message now reaches Luna, and this case says exactly what to do.
+- **Sign-in, downloads and helper runs can no longer freeze.** Foundation's `waitUntilExit()` could
+  wait forever after a helper had already exited. Luna now stops reading at the end of the helper's
+  output and waits a bounded time for its exit status.
+
+### Added
+- **Setup checks and a step-by-step guide.** The first-run "Check this Mac" step now lists Apple
+  silicon, macOS, an administrator account, free space and an App Store iPhone or iPad app, each with
+  what to do. Without such an app, the enrollment step shows a guide with **Open App Store**, a link
+  to a small free iPhone app and **Check Again**, and Luna checks again whenever it becomes active.
+- **Specific enrollment errors.** Each failure has a headline, an explanation, numbered steps, the
+  helper's own words under **Details** and **Export Log…**. The latest log is also kept in
+  `~/Library/Logs/Luna/Enrollment.log`. It holds versions and the error only: no password, Apple
+  Account or enrollment data.
+
 ### Changed
 - **Progress bars with percentages.** Installing or updating an app, updating Luna, downloading a
   helper and Update All show a native progress bar and percentage instead of a spinner. Downloads

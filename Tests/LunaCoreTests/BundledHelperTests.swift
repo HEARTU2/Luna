@@ -164,7 +164,7 @@ func theShippedToolsSetThemselvesUpAndRun() throws {
         process.standardOutput = output
         process.standardError = output
         try process.run()
-        process.waitUntilExit()
+        process.waitForExit(limit: .seconds(120))
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         #expect(process.terminationStatus == 0, "\(tool.id) exited \(process.terminationStatus)")
         #expect(text.contains(tool.version), "\(tool.id) printed \(text)")

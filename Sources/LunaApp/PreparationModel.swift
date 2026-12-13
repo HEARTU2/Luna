@@ -3,6 +3,7 @@ import Foundation
 import Darwin
 import LunaCore
 import Observation
+import UniformTypeIdentifiers
 
 enum PreparationError: LocalizedError {
     case needsAccount, needsEnrollment, components
@@ -49,6 +50,8 @@ final class PreparationModel {
     /// The helper download in progress, if any.
     private(set) var transfer: ByteProgress?
     var error: String?
+    /// The last failed enrollment attempt, shown with its steps until the next attempt.
+    private(set) var enrollmentFailure: EnrollmentLog?
 
     // Observed: `busy`, `canSignIn` and `canCreateEnrollment` read these, and Settings' buttons must
     // turn back on the moment a check finishes. Ignored, the last change (`task = nil`) never redrew
@@ -93,7 +96,31 @@ final class PreparationModel {
     }
 
     func refresh() async {
+        checkReadiness()
         await prepare(downloadMissing: false)
+    }
+
+    /// What this Mac has for setup, read without a password. Nil until first read.
+    private(set) var readiness: SetupReadiness?
+
+    /// Rereads the checks that change outside Luna, such as an iPhone app installed from the App Store.
+    func checkReadiness() {
+        if isFixture {
+            readiness = SetupReadiness(appleSilicon: Self.compatibleMac, supportedSystem: true, administrator: true,
+                                       freeBytes: 120_000_000_000, appStoreMobileApps: [])
+            return
+        }
+        readiness = SetupReadiness.current()
+    }
+
+    /// Whether the enrollment guide should lead: no enrollment yet and no App Store iPhone or iPad app.
+    var needsMobileAppFirst: Bool {
+        guard case .missing = enrollment, let readiness else { return false }
+        return !readiness.hasMobileApp
+    }
+
+    func openSuggestedApp() {
+        NSWorkspace.shared.open(SetupReadiness.suggestedApp.url)
     }
 
     /// Makes the tools that ship inside Luna ready without a download. Cheap when they already are.
@@ -122,6 +149,7 @@ final class PreparationModel {
             if enrollment == .unknown || !isFixture {
                 enrollment = isFixture && UIFixture.enrollmentState == "ready" ? .ready(models: 0) : .missing
                 creatingEnrollment = isFixture && UIFixture.enrollmentState == "creating"
+                if isFixture && UIFixture.enrollmentState == "notEnrolled" { enrollmentFailure = Self.fixtureFailure }
             }
             return
         }
@@ -244,12 +272,17 @@ final class PreparationModel {
     /// Luna's one administrator operation, started only by the person's click. See `EnrollmentExport`.
     func createEnrollment() async {
         guard canCreateEnrollment else { return }
+        enrollmentFailure = nil
         if isFixture {
-            // The preview pretends the password was entered and the export succeeded.
+            // The preview pretends the password was entered. It fails when asked to show the failure.
             creatingEnrollment = true
             try? await Task.sleep(for: .seconds(1.5))
             creatingEnrollment = false
-            enrollment = .ready(models: 0)
+            if UIFixture.enrollmentState == "notEnrolled" {
+                enrollmentFailure = Self.fixtureFailure
+            } else {
+                enrollment = .ready(models: 0)
+            }
             return
         }
         guard let tool = unfairplay else { return }
@@ -264,10 +297,62 @@ final class PreparationModel {
         } catch EnrollmentExportError.cancelled {
         } catch is CancellationError {
         } catch {
-            self.error = error.localizedDescription
+            let failure = error as? EnrollmentExportError
+                ?? .helperFailed(details: EnrollmentExport.redact(error.localizedDescription))
+            let log = EnrollmentLog(lunaVersion: Self.lunaVersion, unfairPlayVersion: Tool.unfairplay.version,
+                                    accountState: accountDescription, error: failure)
+            enrollmentFailure = log
+            _ = try? log.save()
         }
         creatingEnrollment = false
         await checkEnrollment()
+    }
+
+    /// Saves the last enrollment log where the person chooses.
+    func exportEnrollmentLog() {
+        guard let log = enrollmentFailure else { return }
+        let panel = NSSavePanel()
+        let day = log.date.formatted(.iso8601.year().month().day())
+        panel.nameFieldStringValue = "Luna Enrollment Log \(day).txt"
+        panel.allowedContentTypes = [.plainText]
+        panel.canCreateDirectories = true
+        let text = log.text
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try Data(text.utf8).write(to: url, options: .atomic)
+            } catch {
+                Task { @MainActor in
+                    self?.error = "Luna couldn’t write the log. Choose a writable folder and try again."
+                }
+            }
+        }
+    }
+
+    func openAppStore() {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.AppStore") else { return }
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    private var accountDescription: String {
+        switch account {
+        case .signedIn: "signed in"
+        case .signedOut: "signed out"
+        case .checking, .unknown: "not checked"
+        case .failed: "check failed"
+        }
+    }
+
+    static var lunaVersion: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "unknown"
+        let build = info?["CFBundleVersion"] as? String
+        return build.map { "\(short) (\($0))" } ?? short
+    }
+
+    static var fixtureFailure: EnrollmentLog {
+        EnrollmentLog(lunaVersion: lunaVersion, unfairPlayVersion: Tool.unfairplay.version, accountState: "signed in",
+                      error: .notEnrolled(details: "no enrollment SIDB found"))
     }
 
     /// Reads the saved enrollment without touching the tools or the account, so the main window knows

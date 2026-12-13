@@ -7,6 +7,7 @@ appearance=Light
 recovery=false
 update=false
 progress=false
+enrollment_failure=false
 captures=false
 for argument in "$@"; do
     case "$argument" in
@@ -15,8 +16,9 @@ for argument in "$@"; do
         --recovery) recovery=true ;;
         --update) update=true ;;
         --progress) progress=true ;;
+        --enrollment-failure) enrollment_failure=true ;;
         --captures) captures=true ;;
-        *) printf 'Usage: %s [--welcome] [--dark] [--recovery] [--update] [--progress] [--captures]\n' "$0" >&2; exit 2 ;;
+        *) printf 'Usage: %s [--welcome] [--dark] [--recovery] [--update] [--progress] [--enrollment-failure] [--captures]\n' "$0" >&2; exit 2 ;;
     esac
 done
 swift build --configuration debug --arch arm64 --product Luna >&2
@@ -35,6 +37,10 @@ plutil -insert LunaFixtureAppearance -string "$appearance" "$luna/Contents/Info.
 plutil -insert LunaFixtureUpdate -bool "$update" "$luna/Contents/Info.plist"
 plutil -insert LunaFixtureProgress -bool "$progress" "$luna/Contents/Info.plist"
 plutil -insert LunaFixtureCaptures -bool "$captures" "$luna/Contents/Info.plist"
+if [[ "$enrollment_failure" == true ]]; then
+    plutil -insert LunaFixtureEnrollment -string notEnrolled "$luna/Contents/Info.plist"
+    plutil -insert LunaFixtureAccount -string signedIn "$luna/Contents/Info.plist"
+fi
 iconset="$fixture/Luna.iconset"
 mkdir "$iconset"
 for size in 16 32 128 256 512; do

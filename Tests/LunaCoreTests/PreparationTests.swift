@@ -86,7 +86,7 @@ import Testing
         tar.currentDirectoryURL = folder.appendingPathComponent("source")
         tar.arguments = ["-czf", archive.path, "root/tool"]
         try tar.run()
-        tar.waitUntilExit()
+        tar.waitForExit(limit: .seconds(120))
         try #require(tar.terminationStatus == 0)
         let output = folder.appendingPathComponent("out", isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)

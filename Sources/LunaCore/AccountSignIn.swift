@@ -412,10 +412,10 @@ public struct AccountSignIn: Sendable {
                 try await Task.sleep(for: .milliseconds(40))
             }
         }
-        process.waitUntilExit()
-        if let result, process.terminationStatus == 0 || lastError == nil { return result }
+        let status = process.exitStatus(limit: .seconds(5))
+        if let result, status == 0 || lastError == nil { return result }
         if let lastError { throw SignInFailure.classify(lastError) }
-        throw SignInFailure.unexpected("ipatool stopped without a message (status \(process.terminationStatus)).")
+        throw SignInFailure.unexpected("ipatool stopped without a message (status \(status.map(String.init) ?? "unknown")).")
     }
 
     private func waitForCode(_ code: @escaping @Sendable () async -> String?) async throws -> String? {
@@ -438,7 +438,7 @@ public struct AccountSignIn: Sendable {
         let grace = ContinuousClock.now.advanced(by: .seconds(1))
         while process.isRunning && ContinuousClock.now < grace { usleep(20_000) }
         if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-        process.waitUntilExit()
+        process.waitForExit(limit: .seconds(2))
     }
 }
 

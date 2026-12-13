@@ -281,9 +281,12 @@ public enum Helpers {
         } catch {
             throw HelperError.install(member)
         }
-        process.waitUntilExit()
+        let status = process.exitStatus(limit: .seconds(120))
         _ = try? errors.fileHandleForReading.readToEnd()
-        guard process.terminationStatus == 0 else { throw HelperError.install(member) }
+        guard status == 0 else {
+            if process.isRunning { process.terminate() }
+            throw HelperError.install(member)
+        }
     }
 
     private final class DownloadProgress: NSObject, URLSessionTaskDelegate, Sendable {
@@ -338,7 +341,7 @@ enum ProcessRunner {
                 let grace = ContinuousClock.now.advanced(by: .seconds(1))
                 while process.isRunning && ContinuousClock.now < grace { usleep(20_000) }
                 if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                process.waitUntilExit()
+                process.waitForExit(limit: .seconds(2))
             }
             try? stdout.fileHandleForReading.close()
             try? stderr.fileHandleForReading.close()
@@ -348,25 +351,37 @@ enum ProcessRunner {
         var out = Data()
         var err = Data()
         var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+        var outEnded = false
+        var errEnded = false
         while true {
             try Task.checkCancellation()
             guard ContinuousClock.now < deadline else { throw UnfairPlayError.timeout }
             var activity = false
-            let outCount = read(outFD, &buffer, buffer.count)
-            if outCount > 0 {
-                activity = true
-                if out.count + outCount <= outputLimit { out.append(contentsOf: buffer.prefix(outCount)) }
+            if !outEnded {
+                let outCount = read(outFD, &buffer, buffer.count)
+                if outCount > 0 {
+                    activity = true
+                    if out.count + outCount <= outputLimit { out.append(contentsOf: buffer.prefix(outCount)) }
+                } else if outCount == 0 {
+                    outEnded = true
+                }
             }
-            let errorCount = read(errFD, &buffer, buffer.count)
-            if errorCount > 0 {
-                activity = true
-                if err.count + errorCount <= outputLimit { err.append(contentsOf: buffer.prefix(errorCount)) }
+            if !errEnded {
+                let errorCount = read(errFD, &buffer, buffer.count)
+                if errorCount > 0 {
+                    activity = true
+                    if err.count + errorCount <= outputLimit { err.append(contentsOf: buffer.prefix(errorCount)) }
+                } else if errorCount == 0 {
+                    errEnded = true
+                }
             }
-            if !process.isRunning && !activity { break }
+            // Both pipes at end of file means the process is done writing; `isRunning` can lag.
+            if (outEnded && errEnded) || (!process.isRunning && !activity) { break }
             if !activity { usleep(30_000) }
         }
-        process.waitUntilExit()
-        return Result(status: process.terminationStatus, output: out, errors: err)
+        let remaining = deadline - ContinuousClock.now
+        guard let status = process.exitStatus(limit: max(remaining, .seconds(1))) else { throw UnfairPlayError.timeout }
+        return Result(status: status, output: out, errors: err)
     }
 
     static func environment(home: URL, temporary: URL) -> [String: String] {
@@ -375,5 +390,27 @@ enum ProcessRunner {
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
             "TMPDIR": temporary.path,
         ]
+    }
+}
+
+extension Process {
+    /// Waits for the process to end by polling `isRunning`. Foundation's `waitUntilExit()` waits on the
+    /// calling thread's run loop and can block forever when called from a Swift concurrency thread
+    /// after the child has already been reaped, which froze sign-in and tests at random.
+    /// Returns false if the process is still running after `limit`.
+    @discardableResult
+    func waitForExit(limit: Duration = .seconds(10)) -> Bool {
+        let end = ContinuousClock.now.advanced(by: limit)
+        while isRunning {
+            guard ContinuousClock.now < end else { return false }
+            usleep(5_000)
+        }
+        return true
+    }
+
+    /// The exit status once the process has ended, or nil if it hasn't. Reading `terminationStatus`
+    /// of a running process raises an exception.
+    func exitStatus(limit: Duration = .seconds(10)) -> Int32? {
+        waitForExit(limit: limit) ? terminationStatus : nil
     }
 }
