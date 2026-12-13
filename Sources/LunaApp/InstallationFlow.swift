@@ -158,6 +158,13 @@ final class InstallationFlow {
         reset()
         selected = app
         origin = .store(app, appID: app.id)
+        // Say so before downloading when the listing already shows the app needs a newer macOS.
+        do {
+            try MacCompatibility.check(minimumIOS: app.details.minimumOS, appName: app.name)
+        } catch {
+            state = .message(Failure(message: error.localizedDescription, canRetry: false, storeURL: nil, retry: nil))
+            return
+        }
         start()
     }
 
@@ -411,6 +418,8 @@ final class InstallationFlow {
             try package.prepare(from: source, expectedBundleID: expected, protecting: protected)
         }
         let report = validated.report
+        try MacCompatibility.check(minimumIOS: report.minimumOS,
+                                   appName: report.displayName ?? selected?.name ?? replacing?.name ?? "This app")
         // The batch reviewed the store's listed version; compare it with the store's version of this
         // download, since the app's own version may be numbered differently (Waymo: 2.0.0 vs 157).
         if let reviewedVersion,
@@ -506,6 +515,8 @@ final class InstallationFlow {
             saved.recovery = replacing == nil ? "not needed" : "manual inspection available"
             try journal.save(saved)
         }
+        launchProblem = nil
+        let openedAt = Date.now
         if !isBatch {
             state = .opening
             // The completion-handler form keeps the workspace on this actor.
@@ -521,6 +532,23 @@ final class InstallationFlow {
         package.remove()
         self.package = nil
         state = .installed(installed)
+        if !isBatch { watchFirstLaunch(of: final, since: openedAt) }
+    }
+
+    /// Why the app just opened closed again, if it did; shown on the installed sheet.
+    var launchProblem: LaunchProblem?
+
+    /// Watches the first seconds after opening: if macOS writes a crash report for the app, Luna says why
+    /// instead of leaving only macOS's general "cannot be opened" message.
+    private func watchFirstLaunch(of app: URL, since: Date) {
+        guard let executable = try? ApplicationInstall.executableURL(in: app).lastPathComponent else { return }
+        Task {
+            let problem = await Task.detached(priority: .utility) {
+                LaunchProblem.find(executable: executable, since: since)
+            }.value
+            guard case .installed(let installed) = state, installed.bundleURL == app else { return }
+            launchProblem = problem
+        }
     }
 
     private func decrypt(_ package: InstallationPackage, report: IPAPreflight) async throws {

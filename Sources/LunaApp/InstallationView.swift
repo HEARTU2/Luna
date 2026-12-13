@@ -107,6 +107,9 @@ struct InstallationView: View {
                 dismiss()
             }
             .buttonStyle(.borderedProminent)
+            if let problem = flow.launchProblem {
+                LaunchProblemView(problem: problem)
+            }
         case .appStore:
             if flow.appStoreFinished {
                 Label("Installed. Open it from Applications.", systemImage: "checkmark.circle.fill")
@@ -142,5 +145,33 @@ struct InstallationView: View {
 
     private var existingCopy: InstalledApp? {
         flow.selected.flatMap { installedCopy($0.bundleID) }
+    }
+}
+
+/// Shown when an app Luna just opened closed again, with the crash report's own reason.
+struct LaunchProblemView: View {
+    let problem: LaunchProblem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(problem.title, systemImage: "exclamationmark.triangle.fill")
+                .font(.headline).foregroundStyle(.orange)
+            Text(problem.explanation)
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+            DisclosureGroup("Details") {
+                Text(problem.details)
+                    .font(.caption.monospaced()).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                Button("Show Crash Report") { NSWorkspace.shared.activateFileViewerSelecting([problem.report]) }
+                Button("Copy Details") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(problem.title + "\n\n" + problem.details, forType: .string)
+                }
+            }
+        }
+        .padding(12)
+        .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
     }
 }

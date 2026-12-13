@@ -9,6 +9,18 @@
   macOS stopped it at launch ("Library not loaded"). Luna now adds that folder to the app's library
   search path when it's needed and signs the app again. Apps installed by earlier versions are
   fixed the next time Luna opens.
+- **Apps that need an iPhone-only or newer framework no longer stop at launch.** When an app or one
+  of its frameworks links a system framework this Mac doesn't have, Luna links it weakly, so the
+  app opens and only the feature that uses it is unavailable. The same applies to Swift libraries
+  when an app has no room for an extra search path. New installs always get the search path.
+
+### Added
+- **Luna explains apps that close right after opening.** After opening a new install, Luna watches
+  for a crash report and shows its reason (a missing library, a missing symbol, a refused signature,
+  or an app that stopped itself) with the details, Show Crash Report and Copy Details.
+- **macOS version check.** Luna compares the app's minimum iOS with this Mac's macOS before
+  downloading and again after, and says which macOS the app needs instead of installing an app
+  that can't open (Apple Invites needs macOS 26).
 - **Creating the enrollment on a Mac that was never enrolled.** macOS writes its App Store enrollment
   record only after an **iPhone or iPad app** from the Mac App Store is installed and opened; a
   regular Mac app doesn't count. Luna used to advise opening "an app" and show one generic error.
@@ -17,7 +29,6 @@
   wait forever after a helper had already exited. Luna now stops reading at the end of the helper's
   output and waits a bounded time for its exit status.
 
-### Added
 - **Setup checks and a step-by-step guide.** The first-run "Check this Mac" step now lists Apple
   silicon, macOS, an administrator account, free space and an App Store iPhone or iPad app, each with
   what to do. Without such an app, the enrollment step shows a guide with **Open App Store**, a link

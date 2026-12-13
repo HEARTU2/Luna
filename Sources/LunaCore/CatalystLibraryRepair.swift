@@ -26,61 +26,227 @@ public enum CatalystLibraryRepair {
     public static let searchPath = "/System/iOSSupport/usr/lib/swift"
 
     public enum Outcome: Equatable, Sendable {
-        /// Nothing referenced a Swift library the app doesn't carry, or the path was already there.
+        /// Nothing needed changing.
         case unchanged
-        /// The search path was added for these libraries and the app signed again.
-        case repaired(libraries: [String])
+        /// The app was changed and signed again.
+        case repaired(Changes)
     }
 
-    /// Checks the app and, if needed, adds the search path and signs the app again in place.
+    public struct Changes: Equatable, Sendable {
+        /// Swift libraries that now resolve through the added search path.
+        public var libraries: [String] = []
+        /// System libraries and frameworks this Mac doesn't have, now weak-linked so the app can open.
+        public var weakened: [String] = []
+        /// Whether the search path was added to the main executable.
+        public var addedSearchPath = false
+
+        public var isEmpty: Bool { libraries.isEmpty && weakened.isEmpty && !addedSearchPath }
+    }
+
+    /// Checks the app and fixes what would stop it at launch on this Mac, then signs it again in place.
+    ///
+    /// - `preventive`: also add the Swift search path when nothing needs it yet, so a later macOS that
+    ///   moves more libraries there keeps working. Used for new installs; the launch check fixes only
+    ///   real problems.
     @discardableResult
-    public static func repair(app: URL, sign: Bool = true) throws -> Outcome {
-        let missing = missingSwiftLibraries(in: app)
-        guard !missing.isEmpty else { return .unchanged }
-        let executable = try ApplicationInstall.executableURL(in: app)
-        guard var data = try? Data(contentsOf: executable) else { throw CatalystLibraryRepairError.unreadable }
-        guard try !rpaths(in: data).contains(searchPath) else { return .unchanged }
-        try addRPath(searchPath, to: &data)
-        try data.write(to: executable, options: .atomic)
-        if sign { try resign(app) }
-        return .repaired(libraries: missing)
+    public static func repair(app: URL, preventive: Bool = true, sign: Bool = true) throws -> Outcome {
+        let plan = try self.plan(app: app, preventive: preventive)
+        guard !plan.changes.isEmpty else { return .unchanged }
+        for (file, data) in plan.files { try data.write(to: file, options: .atomic) }
+        if sign {
+            // Inside out: nested frameworks and libraries first, then the app.
+            for item in plan.nestedSignatures.sorted(by: { $0.path.count > $1.path.count }) {
+                try resign(item, deep: false)
+            }
+            try resign(app, deep: true)
+        }
+        return .repaired(plan.changes)
     }
 
-    /// Whether the app would be changed by `repair`.
+    /// Whether anything would stop this app at launch that `repair` can fix.
     public static func needsRepair(app: URL) -> Bool {
-        guard !missingSwiftLibraries(in: app).isEmpty,
-              let executable = try? ApplicationInstall.executableURL(in: app),
-              let data = try? Data(contentsOf: executable),
-              let paths = try? rpaths(in: data) else { return false }
-        return !paths.contains(searchPath)
+        guard let plan = try? plan(app: app, preventive: false) else { return false }
+        return !plan.changes.isEmpty
     }
 
-    /// Whether macOS has this Swift library only as a Catalyst copy: not in `/usr/lib/swift`, where the
-    /// app already searches, but in `/System/iOSSupport/usr/lib/swift`. Read from this Mac's shared
-    /// cache, so it follows whatever macOS the app is installed on.
-    public static func onlyInCatalyst(_ name: String) -> Bool {
-        !_dyld_shared_cache_contains_path("/usr/lib/swift/\(name)")
-            && _dyld_shared_cache_contains_path("\(searchPath)/\(name)")
+    struct Plan {
+        var changes = Changes()
+        var files: [(URL, Data)] = []
+        var nestedSignatures: Set<URL> = []
+    }
+
+    static func plan(app: URL, preventive: Bool) throws -> Plan {
+        let executable = try ApplicationInstall.executableURL(in: app).standardizedFileURL
+        let images = machOFiles(in: app)
+        let bundledPaths = Set(allFiles(in: app).map { $0.standardizedFileURL.path })
+        let bundledNames = Set(bundledPaths.map { ($0 as NSString).lastPathComponent })
+        var plan = Plan()
+        var missingSwift = Set<String>()
+        var swiftUsers: [URL: [String]] = [:]
+        for image in images {
+            guard var data = try? Data(contentsOf: image), (try? commandsEnd(data)) != nil else { continue }
+            var weakened: [String] = []
+            for name in try libraries(inCommands: data.subdata(in: 32..<commandsEnd(data))) {
+                switch availability(of: name, bundledPaths: bundledPaths, bundledNames: bundledNames, app: app) {
+                case .available: break
+                case .catalystSwift:
+                    missingSwift.insert(String(name.dropFirst("@rpath/".count)))
+                    swiftUsers[image, default: []].append(name)
+                case .missing: weakened.append(name)
+                }
+            }
+            if !weakened.isEmpty, (try? weakLink(weakened, in: &data)) == true {
+                plan.changes.weakened += weakened.map { ($0 as NSString).lastPathComponent }
+                plan.files.append((image, data))
+                if image.standardizedFileURL != executable { plan.nestedSignatures.insert(signingUnit(for: image, app: app)) }
+            }
+        }
+        plan.changes.libraries = missingSwift.sorted()
+        plan.changes.weakened = Array(Set(plan.changes.weakened)).sorted()
+        // The search path goes on the main executable, whose paths dyld also uses for every image.
+        if !missingSwift.isEmpty || preventive {
+            let pending = plan.files.first(where: { $0.0.standardizedFileURL == executable })?.1
+            var data = try pending ?? Data(contentsOf: executable)
+            if try !rpaths(in: data).contains(searchPath) {
+                do {
+                    try addRPath(searchPath, to: &data)
+                    plan.files.removeAll { $0.0.standardizedFileURL == executable }
+                    plan.files.append((executable, data))
+                    plan.changes.addedSearchPath = true
+                } catch CatalystLibraryRepairError.noRoom where missingSwift.isEmpty {
+                    // Preventive only: nothing needs it today, so a full header is fine.
+                } catch CatalystLibraryRepairError.noRoom {
+                    // No room for the path: weak-link those Swift libraries where they're used, so the
+                    // app opens and only the features that need them are unavailable.
+                    for (image, names) in swiftUsers {
+                        var data = try plan.files.first(where: { $0.0 == image })?.1 ?? Data(contentsOf: image)
+                        guard (try? weakLink(names, in: &data)) == true else { continue }
+                        plan.files.removeAll { $0.0 == image }
+                        plan.files.append((image, data))
+                        plan.changes.weakened += names.map { ($0 as NSString).lastPathComponent }
+                        if image.standardizedFileURL != executable {
+                            plan.nestedSignatures.insert(signingUnit(for: image, app: app))
+                        }
+                    }
+                    plan.changes.weakened = Array(Set(plan.changes.weakened)).sorted()
+                }
+            } else {
+                plan.changes.libraries = []
+            }
+        }
+        if !plan.changes.addedSearchPath { plan.changes.libraries = [] }
+        return plan
+    }
+
+    enum Availability { case available, catalystSwift, missing }
+
+    /// Whether dyld will find a library the app loads, on this Mac.
+    static func availability(of name: String, bundledPaths: Set<String>, bundledNames: Set<String>,
+                             app: URL) -> Availability {
+        if name.hasPrefix("/") {
+            // Catalyst processes also find /System/Library and /usr/lib items under /System/iOSSupport.
+            return exists(name) || exists("/System/iOSSupport" + name) ? .available : .missing
+        }
+        if name.hasPrefix("@rpath/libswift"), name.hasSuffix(".dylib"), !name.dropFirst(7).contains("/") {
+            let file = String(name.dropFirst("@rpath/".count))
+            if bundledNames.contains(file) || exists("/usr/lib/swift/\(file)") { return .available }
+            return exists("\(searchPath)/\(file)") ? .catalystSwift : .missing
+        }
+        // The app's own frameworks: present if any bundled file ends with the referenced tail.
+        guard let slash = name.firstIndex(of: "/") else { return .available }
+        let tail = String(name[slash...])
+        return bundledPaths.contains { $0.hasSuffix(tail) } ? .available : .missing
+    }
+
+    static func exists(_ path: String) -> Bool {
+        _dyld_shared_cache_contains_path(path) || FileManager.default.fileExists(atPath: path)
+    }
+
+    /// The bundle to sign again for a changed nested image: its enclosing framework or bundle inside the
+    /// app, or the file itself for a loose library.
+    static func signingUnit(for image: URL, app: URL) -> URL {
+        var candidate = image.deletingLastPathComponent()
+        let root = app.standardizedFileURL.path
+        while candidate.standardizedFileURL.path.count > root.count {
+            if ["framework", "bundle", "appex", "app", "xpc"].contains(candidate.pathExtension) { return candidate }
+            candidate = candidate.deletingLastPathComponent()
+        }
+        return image
+    }
+
+    static func allFiles(in app: URL) -> [URL] {
+        guard let walker = FileManager.default.enumerator(at: app, includingPropertiesForKeys: [.isRegularFileKey])
+        else { return [] }
+        return walker.compactMap { item in
+            guard let url = item as? URL,
+                  (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { return nil }
+            return url
+        }
+    }
+
+    static func machOFiles(in app: URL) -> [URL] {
+        allFiles(in: app).filter { file in
+            guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
+            defer { try? handle.close() }
+            guard let head = try? handle.read(upToCount: 4), head.count == 4 else { return false }
+            return word(head, 0) == MH_MAGIC_64
+        }
+    }
+
+    /// Marks these libraries weak and every symbol imported from them weak, so dyld starts the app
+    /// without them. Needs chained fixups (iOS 13.4 and later toolchains); returns false otherwise.
+    static func weakLink(_ names: [String], in data: inout Data) throws -> Bool {
+        let end = try commandsEnd(data)
+        var ordinal = 0
+        var weakOrdinals = Set<Int>()
+        var fixups: (offset: Int, size: Int)?
+        var commands: [(start: Int, kind: UInt32)] = []
+        try forEachCommand(data.subdata(in: 32..<end), base: 32) { kind, start, size in
+            if [0xc, 0x8000_0018, 0x8000_001f, 0x20, 0x8000_0023].contains(kind) {
+                ordinal += 1
+                let name = try string(in: data, command: start, size: size, offsetAt: 8)
+                if kind == 0xc, names.contains(name) { weakOrdinals.insert(ordinal); commands.append((start, kind)) }
+            }
+            if kind == 0x8000_0034 { fixups = (Int(word(data, start + 8)), Int(word(data, start + 12))) }
+        }
+        guard let fixups, !weakOrdinals.isEmpty, fixups.offset + 28 <= data.count else { return false }
+        let base = fixups.offset
+        let importsOffset = Int(word(data, base + 8))
+        let count = Int(word(data, base + 16))
+        let format = word(data, base + 20)
+        let stride: Int
+        switch format {
+        case 1: stride = 4
+        case 2: stride = 8
+        case 3: stride = 16
+        default: return false
+        }
+        guard base + importsOffset + count * stride <= min(data.count, base + fixups.size) else { return false }
+        var bytes = [UInt8](data)
+        for index in 0..<count {
+            let at = base + importsOffset + index * stride
+            if format == 3 {
+                let value = UInt64(word(data, at)) | UInt64(word(data, at + 4)) << 32
+                let library = Int(value & 0xffff)
+                guard library < 0xfff0, weakOrdinals.contains(library) else { continue }
+                let marked = value | (1 << 16)
+                withUnsafeBytes(of: marked.littleEndian) { bytes.replaceSubrange(at..<(at + 8), with: $0) }
+            } else {
+                let value = word(data, at)
+                let library = Int(value & 0xff)
+                guard library < 0xf0, weakOrdinals.contains(library) else { continue }
+                put(&bytes, at, value | (1 << 8))
+            }
+        }
+        for command in commands { put(&bytes, command.start, 0x8000_0018) }
+        data = Data(bytes)
+        return true
     }
 
     /// `@rpath/libswift….dylib` names any Mach-O in the app loads, that the app doesn't contain and that
     /// macOS has only in the Catalyst folder.
     static func missingSwiftLibraries(in app: URL) -> [String] {
-        let manager = FileManager.default
-        guard let walker = manager.enumerator(at: app, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-                                              options: []) else { return [] }
-        var bundled = Set<String>()
-        var referenced = Set<String>()
-        for case let file as URL in walker {
-            guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                  values.isRegularFile == true else { continue }
-            bundled.insert(file.lastPathComponent)
-            guard (values.fileSize ?? 0) >= 32, let header = headerCommands(of: file) else { continue }
-            for name in header where name.hasPrefix("@rpath/libswift") && name.hasSuffix(".dylib") {
-                referenced.insert(String(name.dropFirst("@rpath/".count)))
-            }
-        }
-        return referenced.subtracting(bundled).filter(onlyInCatalyst).sorted()
+        (try? plan(app: app, preventive: false).changes.libraries) ?? []
     }
 
     /// Library names loaded by a thin 64-bit Mach-O, read from its header only.
@@ -154,14 +320,14 @@ public enum CatalystLibraryRepair {
     }
 
     /// Signs the app bundle again, ad hoc, keeping the entitlements UnfairPlay gave it.
-    static func resign(_ app: URL) throws {
+    static func resign(_ app: URL, deep: Bool) throws {
         let environment = ProcessRunner.environment(home: FileManager.default.homeDirectoryForCurrentUser,
                                                     temporary: FileManager.default.temporaryDirectory)
         let codesign = URL(fileURLWithPath: "/usr/bin/codesign")
         let signed = try? ProcessRunner.run(codesign, arguments: [
             "--force", "--sign", "-", "--timestamp=none", "--preserve-metadata=entitlements,flags", app.path,
         ], environment: environment, timeout: .seconds(120))
-        let verified = try? ProcessRunner.run(codesign, arguments: ["--verify", "--deep", "--strict", app.path],
+        let verified = try? ProcessRunner.run(codesign, arguments: (deep ? ["--verify", "--deep", "--strict"] : ["--verify", "--strict"]) + [app.path],
                                               environment: environment, timeout: .seconds(120))
         guard signed?.status == 0, verified?.status == 0 else { throw CatalystLibraryRepairError.signing }
     }

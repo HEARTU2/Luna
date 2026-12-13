@@ -11,26 +11,33 @@ private struct CatalystApp {
 
     static var compilerAvailable: Bool { FileManager.default.isExecutableFile(atPath: "/usr/bin/clang") }
 
-    init(headerPad: Bool = true) throws {
+    init(headerPad: Bool = true, swiftOverlay: Bool = true, missingFramework: Bool = false) throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         app = folder.appendingPathComponent("Probe.app", isDirectory: true)
         let frameworks = app.appendingPathComponent("Frameworks", isDirectory: true)
         try FileManager.default.createDirectory(at: frameworks, withIntermediateDirectories: true)
         let target = "arm64-apple-ios17.0-macabi"
         try Data("int stub(void){return 1;}".utf8).write(to: folder.appendingPathComponent("stub.c"))
-        try Data("int fw(void){return 2;}".utf8).write(to: folder.appendingPathComponent("fw.c"))
+        try Data((missingFramework ? "extern int gone_api(void);\nint fw(void){return gone_api();}"
+                                   : "int fw(void){return 2;}").utf8).write(to: folder.appendingPathComponent("fw.c"))
+        try Data("int gone_api(void){return 42;}".utf8).write(to: folder.appendingPathComponent("gone.c"))
+        try Self.clang(["-target", target, "-dynamiclib", "gone.c", "-install_name",
+                        "/System/Library/Frameworks/LunaGone.framework/LunaGone", "-o", "libgone.dylib"], in: folder)
         try Data("#include <stdio.h>\nint main(void){puts(\"probe loaded\");return 0;}".utf8)
             .write(to: folder.appendingPathComponent("main.c"))
         try Self.clang(["-target", target, "-dynamiclib", "stub.c", "-install_name", "@rpath/libswiftCoreNFC.dylib",
                         "-o", "libswiftCoreNFC.dylib"], in: folder)
-        try Self.clang(["-target", target, "-dynamiclib", "fw.c", "-L.", "-Wl,-needed-lswiftCoreNFC",
-                        "-Wl,-rpath,/usr/lib/swift", "-install_name", "@rpath/libFourthlineNFC.dylib",
-                        "-o", "Probe.app/Frameworks/libFourthlineNFC.dylib"], in: folder)
+        try Self.clang(["-target", target, "-dynamiclib", "fw.c", "-L."]
+                       + (swiftOverlay ? ["-Wl,-needed-lswiftCoreNFC"] : [])
+                       + (missingFramework ? ["libgone.dylib"] : [])
+                       + ["-Wl,-rpath,/usr/lib/swift", "-install_name", "@rpath/libFourthlineNFC.dylib",
+                          "-o", "Probe.app/Frameworks/libFourthlineNFC.dylib"], in: folder)
         try Self.clang(["-target", target, "main.c", "-LProbe.app/Frameworks", "-Wl,-needed-lFourthlineNFC",
                         "-Wl,-rpath,/usr/lib/swift", "-Wl,-rpath,@executable_path/Frameworks"]
                        + (headerPad ? ["-Wl,-headerpad,0x400"] : []) + ["-o", "Probe.app/Probe"], in: folder)
         // The stand-in library exists only to link; the Mac's real copy is the iOSSupport one.
         try FileManager.default.removeItem(at: folder.appendingPathComponent("libswiftCoreNFC.dylib"))
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("libgone.dylib"))
         let info: [String: Any] = ["CFBundleExecutable": "Probe", "CFBundleIdentifier": "app.luna.test.probe",
                                    "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.0",
                                    "CFBundleVersion": "1"]
@@ -70,6 +77,11 @@ private struct CatalystApp {
     }
 }
 
+private func signatureIsValid(_ app: URL) throws -> Bool {
+    try ProcessRunner.run(URL(fileURLWithPath: "/usr/bin/codesign"), arguments: ["--verify", "--deep", "--strict", app.path],
+                          environment: ["PATH": "/usr/bin:/bin"], timeout: .seconds(30)).status == 0
+}
+
 @Test(.enabled(if: CatalystApp.compilerAvailable))
 func repairLetsAConvertedAppFindSwiftsCatalystLibraries() throws {
     let probe = try CatalystApp()
@@ -80,11 +92,15 @@ func repairLetsAConvertedAppFindSwiftsCatalystLibraries() throws {
     #expect(CatalystLibraryRepair.missingSwiftLibraries(in: probe.app) == ["libswiftCoreNFC.dylib"])
     #expect(CatalystLibraryRepair.needsRepair(app: probe.app))
 
-    #expect(try CatalystLibraryRepair.repair(app: probe.app) == .repaired(libraries: ["libswiftCoreNFC.dylib"]))
+    var expected = CatalystLibraryRepair.Changes()
+    expected.libraries = ["libswiftCoreNFC.dylib"]
+    expected.addedSearchPath = true
+    #expect(try CatalystLibraryRepair.repair(app: probe.app, preventive: false) == .repaired(expected))
     let after = try probe.launch()
     #expect(after.status == 0, "\(after.output)")
     #expect(after.output.contains("probe loaded"))
     #expect(!CatalystLibraryRepair.needsRepair(app: probe.app))
+    #expect(try signatureIsValid(probe.app))
     // A second pass changes nothing, and the entitlements survive signing again.
     #expect(try CatalystLibraryRepair.repair(app: probe.app) == .unchanged)
     let entitlements = try ProcessRunner.run(URL(fileURLWithPath: "/usr/bin/codesign"),
@@ -94,16 +110,59 @@ func repairLetsAConvertedAppFindSwiftsCatalystLibraries() throws {
 }
 
 @Test(.enabled(if: CatalystApp.compilerAvailable))
-func repairRefusesToOverwriteCodeWhenTheHeaderIsFull() throws {
-    let probe = try CatalystApp(headerPad: false)
+func repairWeakLinksASystemFrameworkThisMacDoesNotHave() throws {
+    let probe = try CatalystApp(swiftOverlay: false, missingFramework: true)
     defer { probe.remove() }
+    let before = try probe.launch()
+    #expect(before.output.contains("Library not loaded: /System/Library/Frameworks/LunaGone.framework/LunaGone"))
+    #expect(CatalystLibraryRepair.needsRepair(app: probe.app))
+    guard case .repaired(let changes) = try CatalystLibraryRepair.repair(app: probe.app, preventive: false) else {
+        Issue.record("expected a repair"); return
+    }
+    #expect(changes.weakened == ["LunaGone"])
+    #expect(!changes.addedSearchPath)
+    let after = try probe.launch()
+    #expect(after.status == 0, "\(after.output)")
+    #expect(try signatureIsValid(probe.app), "the changed framework and the app must both be signed again")
+    #expect(!CatalystLibraryRepair.needsRepair(app: probe.app))
+}
+
+@Test(.enabled(if: CatalystApp.compilerAvailable))
+func repairWeakLinksSwiftLibrariesWhenTheHeaderIsFull() throws {
+    let probe = try CatalystApp()
+    defer { probe.remove() }
+    // Fill the main program's spare header room so the search path can't be added.
     var data = try Data(contentsOf: probe.executable)
-    let original = data
-    // Fill the padding so the new command can't fit.
     let end = 32 + Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 20, as: UInt32.self) })
-    data.replaceSubrange(end..<(end + 8), with: [UInt8](repeating: 0xAB, count: 8))
-    #expect(throws: CatalystLibraryRepairError.noRoom) { try CatalystLibraryRepair.addRPath("/x", to: &data) }
-    #expect(data[0..<32] == original[0..<32], "the header must stay untouched")
+    data.replaceSubrange(end..<(end + 64), with: [UInt8](repeating: 0xAB, count: 64))
+    #expect(throws: CatalystLibraryRepairError.noRoom) {
+        var copy = data
+        try CatalystLibraryRepair.addRPath("/x", to: &copy)
+    }
+    try data.write(to: probe.executable)
+    guard case .repaired(let changes) = try CatalystLibraryRepair.repair(app: probe.app, preventive: false) else {
+        Issue.record("expected a repair"); return
+    }
+    #expect(!changes.addedSearchPath)
+    #expect(changes.weakened == ["libswiftCoreNFC.dylib"])
+    let after = try probe.launch()
+    #expect(after.status == 0, "\(after.output)")
+    #expect(try signatureIsValid(probe.app))
+}
+
+@Test(.enabled(if: CatalystApp.compilerAvailable))
+func newInstallsGetTheSearchPathEvenWhenNothingNeedsItYet() throws {
+    let probe = try CatalystApp(swiftOverlay: false)
+    defer { probe.remove() }
+    #expect(try probe.launch().status == 0)
+    #expect(!CatalystLibraryRepair.needsRepair(app: probe.app))
+    guard case .repaired(let changes) = try CatalystLibraryRepair.repair(app: probe.app) else {
+        Issue.record("expected the preventive path"); return
+    }
+    #expect(changes.addedSearchPath && changes.libraries.isEmpty && changes.weakened.isEmpty)
+    #expect(try probe.launch().status == 0)
+    #expect(try signatureIsValid(probe.app))
+    #expect(try CatalystLibraryRepair.repair(app: probe.app) == .unchanged)
 }
 
 @Test func anAppWithoutSwiftOverlaysIsLeftAlone() throws {

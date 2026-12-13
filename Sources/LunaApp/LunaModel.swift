@@ -323,14 +323,14 @@ final class LunaModel {
             let repaired = await Task.detached(priority: .utility) {
                 candidates.compactMap { name, url -> String? in
                     guard CatalystLibraryRepair.needsRepair(app: url),
-                          case .repaired = try? CatalystLibraryRepair.repair(app: url) else { return nil }
+                          case .repaired = try? CatalystLibraryRepair.repair(app: url, preventive: false) else { return nil }
                     return name
                 }
             }.value
             guard !repaired.isEmpty else { return }
             let names = ListFormatter.localizedString(byJoining: repaired)
             actionError = "Luna fixed \(names) so \(repaired.count == 1 ? "it opens" : "they open") on this Mac. "
-                + "\(repaired.count == 1 ? "It was" : "They were") missing a path to Swift libraries that macOS keeps for iPhone and iPad apps."
+                + "\(repaired.count == 1 ? "It needed" : "They needed") libraries that macOS keeps for iPhone and iPad apps, or ones this Mac doesn’t have."
             refreshInventory()
         }
     }
