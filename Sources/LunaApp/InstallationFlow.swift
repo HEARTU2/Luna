@@ -188,6 +188,24 @@ final class InstallationFlow {
         start()
     }
 
+    /// The preview's result screens, for screenshots: nothing is downloaded or installed.
+    func showFixtureResult(_ kind: String, app: InstalledApp?) {
+        guard preparation.isFixture, !busy else { return }
+        reset()
+        selected = UIFixture.listings(in: .us).first
+        switch kind {
+        case "launchProblem":
+            guard let app else { return }
+            state = .installed(app)
+            launchProblem = UIFixture.launchProblem
+        case "needsNewerMacOS":
+            let error = MacCompatibilityError.needsNewerMacOS(app: "Field Atlas", minimumIOS: "26.0",
+                                                              required: 26, current: 15)
+            state = .message(Failure(message: error.localizedDescription, canRetry: false, storeURL: nil, retry: nil))
+        default: break
+        }
+    }
+
     /// The preview's progress demonstration: the same states and progress as a store install, timed
     /// by the clock. Nothing is downloaded or installed; it ends on an explanation.
     func simulateInstall(_ app: StoreApp) {

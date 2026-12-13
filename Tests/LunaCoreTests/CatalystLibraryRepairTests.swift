@@ -11,7 +11,8 @@ private struct CatalystApp {
 
     static var compilerAvailable: Bool { FileManager.default.isExecutableFile(atPath: "/usr/bin/clang") }
 
-    init(headerPad: Bool = true, swiftOverlay: Bool = true, missingFramework: Bool = false) throws {
+    init(headerPad: Bool = true, swiftOverlay: Bool = true, missingFramework: Bool = false,
+         olderBindFormat: Bool = false) throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         app = folder.appendingPathComponent("Probe.app", isDirectory: true)
         let frameworks = app.appendingPathComponent("Frameworks", isDirectory: true)
@@ -30,6 +31,7 @@ private struct CatalystApp {
         try Self.clang(["-target", target, "-dynamiclib", "fw.c", "-L."]
                        + (swiftOverlay ? ["-Wl,-needed-lswiftCoreNFC"] : [])
                        + (missingFramework ? ["libgone.dylib"] : [])
+                       + (olderBindFormat ? ["-Wl,-no_fixup_chains"] : [])
                        + ["-Wl,-rpath,/usr/lib/swift", "-install_name", "@rpath/libFourthlineNFC.dylib",
                           "-o", "Probe.app/Frameworks/libFourthlineNFC.dylib"], in: folder)
         try Self.clang(["-target", target, "main.c", "-LProbe.app/Frameworks", "-Wl,-needed-lFourthlineNFC",
@@ -128,6 +130,32 @@ func repairWeakLinksASystemFrameworkThisMacDoesNotHave() throws {
 }
 
 @Test(.enabled(if: CatalystApp.compilerAvailable))
+func repairWeakLinksInAppsBuiltWithTheOlderBindFormat() throws {
+    let probe = try CatalystApp(swiftOverlay: false, missingFramework: true, olderBindFormat: true)
+    defer { probe.remove() }
+    #expect(try probe.launch().status != 0)
+    guard case .repaired(let changes) = try CatalystLibraryRepair.repair(app: probe.app, preventive: false) else {
+        Issue.record("expected a repair"); return
+    }
+    #expect(changes.weakened == ["LunaGone"])
+    let after = try probe.launch()
+    #expect(after.status == 0, "\(after.output)")
+    #expect(try signatureIsValid(probe.app))
+}
+
+@Test func aTruncatedBindStreamIsRefused() {
+    // SET_DYLIB_ORDINAL_IMM 1, then SET_SYMBOL with no terminating zero.
+    var bytes: [UInt8] = [0x11, 0x40, 0x5f, 0x61]
+    #expect(!CatalystLibraryRepair.markWeakImports(in: &bytes, range: 0..<bytes.count, ordinals: [1]))
+    var good: [UInt8] = [0x11, 0x40, 0x5f, 0x61, 0x00, 0x90, 0x00]
+    #expect(CatalystLibraryRepair.markWeakImports(in: &good, range: 0..<good.count, ordinals: [1]))
+    #expect(good[1] == 0x41)
+    var other: [UInt8] = [0x12, 0x40, 0x5f, 0x61, 0x00, 0x90]
+    #expect(CatalystLibraryRepair.markWeakImports(in: &other, range: 0..<other.count, ordinals: [1]))
+    #expect(other[1] == 0x40, "symbols from other libraries stay strong")
+}
+
+@Test(.enabled(if: CatalystApp.compilerAvailable))
 func repairWeakLinksSwiftLibrariesWhenTheHeaderIsFull() throws {
     let probe = try CatalystApp()
     defer { probe.remove() }
@@ -172,4 +200,38 @@ func newInstallsGetTheSearchPathEvenWhenNothingNeedsItYet() throws {
     try Data("not a binary".utf8).write(to: folder.appendingPathComponent("readme.txt"))
     #expect(CatalystLibraryRepair.missingSwiftLibraries(in: folder).isEmpty)
     #expect(!CatalystLibraryRepair.needsRepair(app: folder))
+}
+
+@Test(.enabled(if: CatalystApp.compilerAvailable))
+func repairInPlaceKeepsTheOriginalAndSwapsInTheFixedCopy() throws {
+    let probe = try CatalystApp()
+    defer { probe.remove() }
+    let backups = probe.app.deletingLastPathComponent().appendingPathComponent("Backups", isDirectory: true)
+    let before = try Data(contentsOf: probe.executable)
+    let (outcome, backup) = try CatalystLibraryRepair.repairInPlace(app: probe.app, backups: backups)
+    guard case .repaired = outcome, let backup else { Issue.record("expected a repair"); return }
+    #expect(try Data(contentsOf: backup.appendingPathComponent("Probe")) == before, "the original is kept unchanged")
+    #expect(try probe.launch().status == 0)
+    #expect(try signatureIsValid(probe.app))
+    let leftovers = try FileManager.default.contentsOfDirectory(atPath: probe.app.deletingLastPathComponent().path)
+        .filter { $0.hasPrefix(".luna-repair-") }
+    #expect(leftovers.isEmpty)
+    // Nothing left to fix: no new backup and nothing moved.
+    let again = try CatalystLibraryRepair.repairInPlace(app: probe.app, backups: backups)
+    #expect(again.0 == .unchanged && again.backup == nil)
+}
+
+@Test(.enabled(if: CatalystApp.compilerAvailable))
+func aFailedRepairLeavesTheAppWhereItWas() throws {
+    let probe = try CatalystApp()
+    defer { probe.remove() }
+    let before = try Data(contentsOf: probe.executable)
+    // A backup folder that is a file can't be created, so the swap must not happen.
+    let blocked = probe.app.deletingLastPathComponent().appendingPathComponent("blocked")
+    try Data().write(to: blocked)
+    #expect(throws: (any Error).self) { try CatalystLibraryRepair.repairInPlace(app: probe.app, backups: blocked) }
+    #expect(try Data(contentsOf: probe.executable) == before)
+    let leftovers = try FileManager.default.contentsOfDirectory(atPath: probe.app.deletingLastPathComponent().path)
+        .filter { $0.hasPrefix(".luna-repair-") }
+    #expect(leftovers.isEmpty)
 }

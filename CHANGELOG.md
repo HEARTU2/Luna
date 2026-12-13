@@ -1,49 +1,87 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (15) · apps that open on more Macs, guided setup, progress bars
 
-### Fixed
-- **Installed apps that closed at launch with "cannot be opened because of a problem".** Some apps
-  and their bundled frameworks load Swift libraries, such as CoreNFC's, that a Mac has only as Mac
-  Catalyst copies in `/System/iOSSupport/usr/lib/swift`. The converted app never searched there, so
-  macOS stopped it at launch ("Library not loaded"). Luna now adds that folder to the app's library
-  search path when it's needed and signs the app again. Apps installed by earlier versions are
-  fixed the next time Luna opens.
-- **Apps that need an iPhone-only or newer framework no longer stop at launch.** When an app or one
-  of its frameworks links a system framework this Mac doesn't have, Luna links it weakly, so the
-  app opens and only the feature that uses it is unavailable. The same applies to Swift libraries
-  when an app has no room for an extra search path. New installs always get the search path.
+This release is about two things friends hit on new Macs: setup that stopped at "couldn't read this
+Mac's App Store enrollment", and installed apps that macOS refused to open with "cannot be opened
+because of a problem". Both now explain themselves, and most launch failures are fixed outright.
 
-### Added
-- **Luna explains apps that close right after opening.** After opening a new install, Luna watches
-  for a crash report and shows its reason (a missing library, a missing symbol, a refused signature,
-  or an app that stopped itself) with the details, Show Crash Report and Copy Details.
-- **macOS version check.** Luna compares the app's minimum iOS with this Mac's macOS before
-  downloading and again after, and says which macOS the app needs instead of installing an app
-  that can't open (Apple Invites needs macOS 26).
-- **Creating the enrollment on a Mac that was never enrolled.** macOS writes its App Store enrollment
-  record only after an **iPhone or iPad app** from the Mac App Store is installed and opened; a
-  regular Mac app doesn't count. Luna used to advise opening "an app" and show one generic error.
-  UnfairPlay's own message now reaches Luna, and this case says exactly what to do.
-- **Sign-in, downloads and helper runs can no longer freeze.** Foundation's `waitUntilExit()` could
-  wait forever after a helper had already exited. Luna now stops reading at the end of the helper's
-  output and waits a bounded time for its exit status.
+### Installed apps open on more Macs
+- **Fixed: apps that closed at launch with "cannot be opened because of a problem".** Some apps and
+  their bundled frameworks load Swift libraries, such as CoreNFC's, that a Mac has only as Mac
+  Catalyst copies in `/System/iOSSupport/usr/lib/swift`. The converted app never searched that
+  folder, so macOS stopped it at launch ("Library not loaded"). Tesla was one: its passport-reading
+  framework needs `libswiftCoreNFC`. Luna now adds the folder to the app's library search path and
+  signs the app again. This affected every macOS version, not only macOS 27.
+- **Apps that link an iPhone-only or newer framework now open.** When an app or one of its
+  frameworks links a system framework this Mac doesn't have, Luna links it weakly: the app opens and
+  only the feature that uses it is unavailable. This works for apps built with current and older
+  Xcode versions (chained fixups and bind opcodes). Apple Invites, for example, links `GeoToolbox`,
+  which only exists on macOS 26 and later.
+- **Apps installed by earlier versions are repaired automatically.** Each time Luna opens, it checks
+  the apps it converted. One that would stop at launch is repaired on a copy beside it, signed and
+  verified; only then does the copy take its place. The original is kept in
+  `~/Library/Application Support/Luna/Repair Backups`, the repair appears in History as
+  **Repaired to open on this Mac**, and a running app or protected app is never touched. If a repair
+  fails, the app is left exactly as it was.
+- **New installs are ready for future macOS versions.** They always get the Swift search path, even
+  when nothing needs it yet, so a macOS update that moves more libraries there doesn't break them.
 
-- **Setup checks and a step-by-step guide.** The first-run "Check this Mac" step now lists Apple
-  silicon, macOS, an administrator account, free space and an App Store iPhone or iPad app, each with
-  what to do. Without such an app, the enrollment step shows a guide with **Open App Store**, a link
-  to a small free iPhone app and **Check Again**, and Luna checks again whenever it becomes active.
-- **Specific enrollment errors.** Each failure has a headline, an explanation, numbered steps, the
-  helper's own words under **Details** and **Export Log…**. The latest log is also kept in
-  `~/Library/Logs/Luna/Enrollment.log`. It holds versions and the error only: no password, Apple
-  Account or enrollment data.
+### Luna explains what it can't fix
+- **Apps that close right after opening.** After opening a new install, Luna watches for a crash
+  report and explains it on the install sheet: a missing library or framework, a missing piece of
+  macOS, a refused signature, or an app that stopped itself (often because it needs an iPhone-only
+  service such as iCloud sign-in for apps). **Details** shows the report's own reasons and the top of
+  the crashing thread, with **Show Crash Report** and **Copy Details**.
+  ![An app that closed after opening](docs/screenshots/launch-problem.png)
+- **Apps that need a newer macOS.** Luna compares the app's minimum iOS version with this Mac's macOS
+  before downloading, and again before installing an update or an IPA file. Instead of installing an
+  app that can't open, it says which macOS the app needs and where to update.
+  ![An app that needs a newer macOS](docs/screenshots/needs-newer-macos.png)
 
-### Changed
+### Setup that guides you through every step
+- **Fixed: "UnfairPlay couldn't read this Mac's App Store enrollment".** macOS writes its App Store
+  enrollment record only after an **iPhone or iPad app** from the Mac App Store has been installed
+  and opened; a regular Mac app doesn't count. Luna used to advise opening "an app" and show one
+  generic error. UnfairPlay's own message now reaches Luna, and this case says exactly what to do.
+- **"Check this Mac".** The first-run check lists Apple silicon, macOS 14 or later, an administrator
+  account, at least 2 GB of free space and an App Store iPhone or iPad app, each marked ready, to do or
+  blocked, with what to do next.
+  ![Check this Mac](docs/screenshots/onboarding.png)
+- **A step-by-step enrollment guide.** Without an App Store iPhone or iPad app, the setup step shows
+  four numbered steps with **Open App Store**, **Get Currency Converter** (a free, roughly 10 MB
+  iPhone app that runs on Macs) and **Check Again**. Luna checks again by itself whenever you come
+  back to it.
+  ![The enrollment guide](docs/screenshots/onboarding-setup.png)
+- **Specific enrollment errors.** Each failure has a headline, a plain explanation, numbered steps,
+  the helper's own words under **Details**, and buttons for the likely fix. Covered cases: a Mac never
+  enrolled, an enrollment record macOS left in an unexpected state, a Mac whose hardware identity
+  can't be read, a cancelled or timed-out administrator prompt, and helper failures.
+  ![An enrollment failure with steps](docs/screenshots/enrollment-failure.png)
+- **Export Log….** Saves a short report (Luna, macOS, Mac model and helper versions, the account
+  state and the error) to share with whoever helps you. The latest one is also kept in
+  `~/Library/Logs/Luna/Enrollment.log`. It holds no password, Apple Account or enrollment data, and
+  your home folder appears as `~`.
+- The setup and Settings screens scroll to the help card when one appears.
+
+### Progress you can read
 - **Progress bars with percentages.** Installing or updating an app, updating Luna, downloading a
-  helper and Update All show a native progress bar and percentage instead of a spinner. Downloads
-  show "12 MB of 340 MB", and every step shows how long it has been running, so a stalled step is
-  easy to spot. App updates look up the store's listed size so their downloads can show a
-  percentage too. Short, unmeasurable work (search, sign-in, checks) keeps the spinner.
+  helper and Update All show a progress bar and percentage instead of a spinner. Downloads show
+  "12 MB of 340 MB", and every step shows how long it has been running, so a stalled step is easy to
+  spot. App updates look up the store's listed size so their downloads can show a percentage too.
+  Short work that can't be measured (search, sign-in, checks) keeps the spinner.
+  ![Download progress](docs/screenshots/install-progress.png)
+
+### Reliability
+- **Sign-in, downloads and helper runs can no longer freeze.** Foundation's `waitUntilExit()` could
+  wait forever after a helper had already exited, leaving Luna stuck on a step. Luna now stops
+  reading at the end of the helper's output and waits a bounded time for its exit status.
+
+### For developers
+- `scripts/prepare-ui-fixture.sh` gains `--enrollment-failure`, `--launch-problem` and
+  `--needs-newer-macos`, and `--progress` plays a simulated install.
+- Tests build small Mac Catalyst apps with clang to reproduce each launch failure, repair them and
+  launch them again; 180 tests, all offline and account-free.
 
 ## 1.1.2 (14) · Settings buttons that stay usable
 

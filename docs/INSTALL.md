@@ -24,10 +24,10 @@ Sign in to GitHub in your browser if the release requires access.
 3. Open Terminal, go to the folder that holds both files and run:
 
    ```sh
-   shasum -a 256 -c Luna-1.1.2.dmg.sha256
+   shasum -a 256 -c Luna-1.2.0.dmg.sha256
    ```
 
-   It prints `Luna-1.1.2.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
+   It prints `Luna-1.2.0.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
    both files and download them again.
 
 ## Install
@@ -73,7 +73,11 @@ The first time Luna opens it sets up its tools by itself and walks through a sho
 the walkthrough and return through **Help › Luna Setup…**. The only parts that need you are connecting
 an Apple Account and creating the enrollment.
 
-1. **Check this Mac.** Apple silicon and macOS 14 or later.
+1. **Check this Mac.** Apple silicon, macOS 14 or later, an administrator account, 2 GB of free space
+   and an iPhone or iPad app from the Mac App Store. Anything missing is marked with what to do.
+
+   ![Check this Mac](screenshots/onboarding.png)
+
 2. **Set up installation**, which has three parts:
 
    | Part | What it is |
@@ -82,7 +86,7 @@ an Apple Account and creating the enrollment.
    | Apple Account | **Sign In…** opens Luna's sign-in sheet. Enter your Apple Account, password and the verification code Apple sends. The first sign-in on a Mac can take a few minutes. **Didn’t get a code?** shows how to get one from Settings. |
    | Enrollment | A private file saved on this Mac that preparation needs. **Create Enrollment…** makes it with one administrator password. See below. |
 
-   ![Setup on a Mac that has no saved enrollment](screenshots/onboarding-setup.png)
+   ![Setup on a Mac with no App Store iPhone app yet, showing the step-by-step guide](screenshots/onboarding-setup.png)
 
 3. **Explore Luna.**
 
@@ -107,6 +111,8 @@ If a snapshot exists but is unusable, Luna keeps it beside the new one as
 `enrollment.snapshot.unusable`.
 
 Before the export, macOS must have enrolled this Mac with the App Store. That happens the first time an **iPhone or iPad app** from the Mac App Store is installed and opened; a regular Mac app doesn't count. Luna checks for one and, if none is installed, shows a step-by-step guide with a link to a small free app. If the export still fails, Luna shows the cause, what to try, and an **Export Log…** button. The log is also saved to `~/Library/Logs/Luna/Enrollment.log`.
+![An enrollment failure with steps](screenshots/enrollment-failure.png)
+
 Until an enrollment exists, Luna can search the App Store, manage installed apps and check for
 updates, but Install and Update stay greyed out.
 

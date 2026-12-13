@@ -305,6 +305,10 @@ final class LunaModel {
             updateBadge()
             checkWhenOpenedOrIfDue()
             repairConvertedAppsOnce()
+            if isFixture, let result = UIFixture.installResult, sheet == nil {
+                installation.showFixtureResult(result, app: apps.first { $0.name == "Field Atlas" } ?? apps.first)
+                sheet = .installation
+            }
         }
     }
 
@@ -317,20 +321,43 @@ final class LunaModel {
         repairedThisLaunch = true
         let candidates = apps.filter { $0.layout == .flat && !$0.isProtected }
             .filter { !InstallationFlow.isRunning(bundleID: $0.bundleID) }
-            .map { ($0.name, $0.bundleURL) }
+            .map { ($0.name, $0.bundleID, $0.version, $0.bundleURL) }
         guard !candidates.isEmpty else { return }
         Task {
-            let repaired = await Task.detached(priority: .utility) {
-                candidates.compactMap { name, url -> String? in
-                    guard CatalystLibraryRepair.needsRepair(app: url),
-                          case .repaired = try? CatalystLibraryRepair.repair(app: url, preventive: false) else { return nil }
-                    return name
+            let results = await Task.detached(priority: .utility) {
+                candidates.map { name, bundleID, version, url -> (String, String, String?, Result<URL?, Error>) in
+                    do {
+                        let (outcome, backup) = try CatalystLibraryRepair.repairInPlace(app: url)
+                        guard case .repaired = outcome else { return (name, bundleID, version, .success(nil)) }
+                        return (name, bundleID, version, .success(backup ?? url))
+                    } catch {
+                        return (name, bundleID, version, .failure(error))
+                    }
                 }
             }.value
-            guard !repaired.isEmpty else { return }
-            let names = ListFormatter.localizedString(byJoining: repaired)
-            actionError = "Luna fixed \(names) so \(repaired.count == 1 ? "it opens" : "they open") on this Mac. "
-                + "\(repaired.count == 1 ? "It needed" : "They needed") libraries that macOS keeps for iPhone and iPad apps, or ones this Mac doesn’t have."
+            var repaired: [String] = []
+            var failed: [String] = []
+            for (name, bundleID, version, result) in results {
+                switch result {
+                case .success(.some):
+                    repaired.append(name)
+                    record(HistoryEntry(name: name, bundleID: bundleID, version: version, event: .repaired, source: .luna))
+                case .success(.none): break
+                case .failure: failed.append(name)
+                }
+            }
+            guard !repaired.isEmpty || !failed.isEmpty else { return }
+            var lines: [String] = []
+            if !repaired.isEmpty {
+                let names = ListFormatter.localizedString(byJoining: repaired)
+                lines.append("Luna fixed \(names) so \(repaired.count == 1 ? "it opens" : "they open") on this Mac. "
+                    + "\(repaired.count == 1 ? "It needed" : "They needed") libraries that macOS keeps for iPhone and iPad apps, or ones this Mac doesn’t have. "
+                    + "The original \(repaired.count == 1 ? "copy is" : "copies are") kept in ~/Library/Application Support/Luna/Repair Backups.")
+            }
+            if !failed.isEmpty {
+                lines.append("Luna couldn’t repair \(ListFormatter.localizedString(byJoining: failed)); \(failed.count == 1 ? "it was" : "they were") left unchanged. Installing again from Luna applies the fix.")
+            }
+            actionError = lines.joined(separator: "\n\n")
             refreshInventory()
         }
     }

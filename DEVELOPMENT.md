@@ -35,6 +35,8 @@ Applications folders, your Keychain, GitHub or an account. Flags:
 | `LunaFixtureWelcomeStep`, `LunaFixtureAccount`, `LunaFixtureEnrollment` | Info.plist keys, not flags: open setup at a step (0–3), signed in (`signedIn`), and with the enrollment `ready`, `creating` or `notEnrolled`. Used for the setup screenshots. |
 | `--progress` | Plays a simulated install in the preview so progress bars can be seen and captured. Nothing is downloaded or installed. |
 | `--enrollment-failure` | Signed in, with the enrollment failing as on a Mac that was never enrolled with the App Store, so the failure card, its steps and **Export Log…** can be seen. |
+| `--launch-problem` | Show the install sheet for an app that closed right after opening, with a sample crash explanation. |
+| `--needs-newer-macos` | Show the message for an app that needs a newer macOS. |
 | `--captures` | For documentation screenshots: hide tester-only hints, such as the simulated sign-in's trigger words, and fill the sign-in sheet with a sample address. |
 
 The app screenshots in `docs/screenshots` come from this preview. The installer screenshot shows the

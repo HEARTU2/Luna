@@ -20,6 +20,22 @@ enum UIFixture {
         Bundle.main.object(forInfoDictionaryKey: "LunaFixtureProgress") as? Bool == true
     }
 
+    /// `LunaFixtureInstallResult`: "launchProblem" shows the installed sheet for an app that closed at
+    /// launch; "needsNewerMacOS" shows the macOS version message. Nothing is installed.
+    static var installResult: String? {
+        Bundle.main.object(forInfoDictionaryKey: "LunaFixtureInstallResult") as? String
+    }
+
+    /// A sample crash explanation, shaped like the report for an app missing CoreNFC's Swift library.
+    static let launchProblem = LaunchProblem(
+        kind: .missingLibrary("libswiftCoreNFC.dylib"),
+        details: """
+        DYLD Library missing
+        Library not loaded: @rpath/libswiftCoreNFC.dylib
+        Referenced from: /Applications/Field Atlas.app/Frameworks/AtlasNFC.framework/AtlasNFC
+        """,
+        report: URL(fileURLWithPath: "/tmp/Field Atlas-2026-12-12-120000.ips"))
+
     static func listings(in region: Storefront) -> [StoreApp] {
         [
             listing(101, "Field Atlas", "field-atlas", "2.1.0",

@@ -13,8 +13,13 @@ disk image window.
 | [installed-details.png](installed-details.png) | An installed app |
 | [batch-review.png](batch-review.png) | Reviewing updates |
 | [operation-manager.png](operation-manager.png) | Operation Manager |
-| [onboarding.png](onboarding.png), [onboarding-setup.png](onboarding-setup.png) | First-run setup on a Mac with no saved enrollment |
+| [onboarding.png](onboarding.png) | First-run **Check this Mac** |
+| [onboarding-setup.png](onboarding-setup.png) | Setup with the enrollment guide, on a Mac with no App Store iPhone app |
 | [onboarding-enrollment-ready.png](onboarding-enrollment-ready.png) | The setup step once the account and enrollment are ready |
+| [enrollment-failure.png](enrollment-failure.png) | Creating the enrollment on a Mac never enrolled with the App Store |
+| [install-progress.png](install-progress.png) | Downloading an app, with progress |
+| [launch-problem.png](launch-problem.png) | An app that closed right after opening, explained |
+| [needs-newer-macos.png](needs-newer-macos.png) | An app that needs a newer macOS |
 | [signin-form.png](signin-form.png) | The Apple Account sign-in sheet |
 | [signin-code.png](signin-code.png) | The verification code step, with help for getting a code from Settings |
 | [signin-failed.png](signin-failed.png) | A sign-in Apple didn't accept, with steps and links |

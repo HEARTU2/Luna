@@ -35,7 +35,7 @@ public struct LocalStore<Value: Codable>: Sendable {
 }
 
 public struct HistoryEntry: Codable, Equatable, Identifiable, Sendable {    public enum Event: String, Codable, Sendable {
-        case sentToInstaller, installed, updated, unconfirmed, blocked, movedToTrash
+        case sentToInstaller, installed, updated, unconfirmed, blocked, movedToTrash, repaired
 
         public var title: String {
             switch self {
@@ -45,6 +45,7 @@ public struct HistoryEntry: Codable, Equatable, Identifiable, Sendable {    publ
             case .unconfirmed: "Installation not confirmed"
             case .blocked: "Blocked"
             case .movedToTrash: "Moved to Trash"
+            case .repaired: "Repaired to open on this Mac"
             }
         }
     }

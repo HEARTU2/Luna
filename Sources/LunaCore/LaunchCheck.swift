@@ -19,6 +19,12 @@ public struct LaunchProblem: Equatable, Sendable {
     public let details: String
     public let report: URL
 
+    public init(kind: Kind, details: String, report: URL) {
+        self.kind = kind
+        self.details = details
+        self.report = report
+    }
+
     public var title: String {
         switch kind {
         case .missingLibrary: "This app closed because macOS is missing something it needs"

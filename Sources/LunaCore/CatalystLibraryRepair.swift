@@ -63,6 +63,50 @@ public enum CatalystLibraryRepair {
         return .repaired(plan.changes)
     }
 
+    /// Where originals are kept before an in-place repair: one per app, the newest.
+    public static var backupFolder: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Luna/Repair Backups", isDirectory: true)
+    }
+
+    /// Repairs an installed app without touching it until the repaired copy is signed and verified:
+    /// a clone is repaired beside it, the original moves to `backups`, and the clone takes its place.
+    /// Any failure leaves the original where it was. Returns the outcome and the kept original.
+    public static func repairInPlace(app: URL, backups: URL = backupFolder) throws -> (Outcome, backup: URL?) {
+        guard needsRepair(app: app) else { return (.unchanged, nil) }
+        let manager = FileManager.default
+        let folder = app.deletingLastPathComponent()
+        let token = UUID().uuidString
+        let staged = folder.appendingPathComponent(".luna-repair-\(token)-\(app.lastPathComponent)", isDirectory: true)
+        defer { try? manager.removeItem(at: staged) }
+        try manager.copyItem(at: app, to: staged)
+        let outcome = try repair(app: staged, preventive: false)
+        guard case .repaired = outcome else { return (.unchanged, nil) }
+
+        try manager.createDirectory(at: backups, withIntermediateDirectories: true,
+                                    attributes: [.posixPermissions: 0o700])
+        let backup = backups.appendingPathComponent(app.lastPathComponent, isDirectory: true)
+        let older = backups.appendingPathComponent(".old-\(token)-\(app.lastPathComponent)", isDirectory: true)
+        let hadOlder = manager.fileExists(atPath: backup.path)
+        if hadOlder { try manager.moveItem(at: backup, to: older) }
+        do {
+            try manager.moveItem(at: app, to: backup)
+        } catch {
+            if hadOlder { try? manager.moveItem(at: older, to: backup) }
+            throw error
+        }
+        do {
+            try manager.moveItem(at: staged, to: app)
+        } catch {
+            // Put the original back; the app must never be left missing.
+            try? manager.moveItem(at: backup, to: app)
+            if hadOlder { try? manager.moveItem(at: older, to: backup) }
+            throw error
+        }
+        try? manager.removeItem(at: older)
+        return (outcome, backup)
+    }
+
     /// Whether anything would stop this app at launch that `repair` can fix.
     public static func needsRepair(app: URL) -> Bool {
         guard let plan = try? plan(app: app, preventive: false) else { return false }
@@ -84,9 +128,10 @@ public enum CatalystLibraryRepair {
         var missingSwift = Set<String>()
         var swiftUsers: [URL: [String]] = [:]
         for image in images {
-            guard var data = try? Data(contentsOf: image), (try? commandsEnd(data)) != nil else { continue }
+            // Headers only; a whole file is read only when it has to change.
+            guard let loaded = headerCommands(of: image) else { continue }
             var weakened: [String] = []
-            for name in try libraries(inCommands: data.subdata(in: 32..<commandsEnd(data))) {
+            for name in loaded {
                 switch availability(of: name, bundledPaths: bundledPaths, bundledNames: bundledNames, app: app) {
                 case .available: break
                 case .catalystSwift:
@@ -95,7 +140,7 @@ public enum CatalystLibraryRepair {
                 case .missing: weakened.append(name)
                 }
             }
-            if !weakened.isEmpty, (try? weakLink(weakened, in: &data)) == true {
+            if !weakened.isEmpty, var data = try? Data(contentsOf: image), (try? weakLink(weakened, in: &data)) == true {
                 plan.changes.weakened += weakened.map { ($0 as NSString).lastPathComponent }
                 plan.files.append((image, data))
                 if image.standardizedFileURL != executable { plan.nestedSignatures.insert(signingUnit(for: image, app: app)) }
@@ -194,12 +239,14 @@ public enum CatalystLibraryRepair {
     }
 
     /// Marks these libraries weak and every symbol imported from them weak, so dyld starts the app
-    /// without them. Needs chained fixups (iOS 13.4 and later toolchains); returns false otherwise.
+    /// without them. Reads chained fixups (newer toolchains) or bind opcodes (older ones); returns false
+    /// when neither can be read.
     static func weakLink(_ names: [String], in data: inout Data) throws -> Bool {
         let end = try commandsEnd(data)
         var ordinal = 0
         var weakOrdinals = Set<Int>()
         var fixups: (offset: Int, size: Int)?
+        var binds: [(Int, Int)]?
         var commands: [(start: Int, kind: UInt32)] = []
         try forEachCommand(data.subdata(in: 32..<end), base: 32) { kind, start, size in
             if [0xc, 0x8000_0018, 0x8000_001f, 0x20, 0x8000_0023].contains(kind) {
@@ -208,8 +255,24 @@ public enum CatalystLibraryRepair {
                 if kind == 0xc, names.contains(name) { weakOrdinals.insert(ordinal); commands.append((start, kind)) }
             }
             if kind == 0x8000_0034 { fixups = (Int(word(data, start + 8)), Int(word(data, start + 12))) }
+            if kind == 0x8000_0022 || kind == 0x22 {
+                // LC_DYLD_INFO(_ONLY): bind, weak bind and lazy bind opcode streams.
+                binds = [(Int(word(data, start + 16)), Int(word(data, start + 20))),
+                         (Int(word(data, start + 32)), Int(word(data, start + 36)))]
+            }
         }
-        guard let fixups, !weakOrdinals.isEmpty, fixups.offset + 28 <= data.count else { return false }
+        guard !weakOrdinals.isEmpty else { return false }
+        if fixups == nil, let binds {
+            var bytes = [UInt8](data)
+            for (offset, size) in binds where size > 0 {
+                guard offset >= 0, offset + size <= bytes.count,
+                      markWeakImports(in: &bytes, range: offset..<(offset + size), ordinals: weakOrdinals) else { return false }
+            }
+            for command in commands { put(&bytes, command.start, 0x8000_0018) }
+            data = Data(bytes)
+            return true
+        }
+        guard let fixups, fixups.offset + 28 <= data.count else { return false }
         let base = fixups.offset
         let importsOffset = Int(word(data, base + 8))
         let count = Int(word(data, base + 16))
@@ -240,6 +303,55 @@ public enum CatalystLibraryRepair {
         }
         for command in commands { put(&bytes, command.start, 0x8000_0018) }
         data = Data(bytes)
+        return true
+    }
+
+    /// Sets the weak-import flag on every symbol bound from these library ordinals, in an older
+    /// binary's bind opcode stream. Changes flag bits only, so sizes and offsets stay put. False when
+    /// the stream can't be read to its end.
+    static func markWeakImports(in bytes: inout [UInt8], range: Range<Int>, ordinals: Set<Int>) -> Bool {
+        var index = range.lowerBound
+        var ordinal = 0
+        func uleb() -> Bool {
+            var shift = 0
+            while index < range.upperBound {
+                let byte = bytes[index]; index += 1
+                if byte & 0x80 == 0 { return true }
+                shift += 7
+                if shift > 63 { return false }
+            }
+            return false
+        }
+        while index < range.upperBound {
+            let byte = bytes[index]
+            let at = index
+            index += 1
+            let immediate = Int(byte & 0x0f)
+            switch byte & 0xf0 {
+            case 0x00, 0x50, 0x90, 0xb0: break
+            case 0x10: ordinal = immediate
+            case 0x20:
+                var value = 0, shift = 0
+                while index < range.upperBound {
+                    let next = bytes[index]; index += 1
+                    value |= Int(next & 0x7f) << shift
+                    if next & 0x80 == 0 { break }
+                    shift += 7
+                    if shift > 56 { return false }
+                }
+                ordinal = value
+            case 0x30: ordinal = -1   // main executable, flat or weak lookup: never weakened
+            case 0x40:
+                guard let end = bytes[index..<range.upperBound].firstIndex(of: 0) else { return false }
+                if ordinals.contains(ordinal) { bytes[at] = byte | 0x01 }
+                index = end + 1
+            case 0x60, 0x70, 0x80, 0xa0: guard uleb() else { return false }
+            case 0xc0: guard uleb(), uleb() else { return false }
+            case 0xd0:
+                if immediate == 0 { guard uleb() else { return false } }
+            default: return false
+            }
+        }
         return true
     }
 

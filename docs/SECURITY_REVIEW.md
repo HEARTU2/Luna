@@ -100,3 +100,27 @@ and release requests (ephemeral, bounded, restricted redirects); account handlin
 status is read, helper output isn't stored, no logging calls in the app); export allowlist and CSV
 formula escaping; fixture isolation (fingerprints of production data, preferences and installed apps
 were unchanged by fixture sessions). See [Testing](TESTING.md) for current coverage and gaps.
+
+### Luna 1.2.0: changing converted apps so they open
+
+Luna now edits the Mach-O load commands of apps it converted, then signs them again ad hoc. This is
+the same trust level UnfairPlay's conversion already gives them; no Apple or developer signature is
+removed that wasn't already replaced.
+
+- Only three changes are made, and never to code or data: an `LC_RPATH` for
+  `/System/iOSSupport/usr/lib/swift` added to the main executable inside existing zero padding
+  before the first section (refused if the padding isn't zero), `LC_LOAD_DYLIB` turned into
+  `LC_LOAD_WEAK_DYLIB` for a system library this Mac doesn't have, and the weak-import bit set on
+  that library's imports in the chained-fixup table or bind opcodes. Sizes and offsets don't change.
+- A library counts as missing only when it isn't in this Mac's shared cache or on disk, including
+  under `/System/iOSSupport`. The app's own frameworks are never weakened when present.
+- Malformed headers, unknown fixup formats and bind streams that can't be read to the end are left
+  untouched. Changed nested frameworks are signed inside out with entitlements and flags preserved,
+  then the app is verified with `codesign --verify --deep --strict`.
+- At launch, repairs run only on apps in Luna's flat converted layout that aren't protected or
+  running. The repair is made on a copy; the original moves to
+  `~/Library/Application Support/Luna/Repair Backups` (0700) only after the copy is signed and
+  verified, and it's put back if the swap fails.
+- Weak-linking turns a guaranteed failure at launch into a possible crash later if the app calls the
+  missing feature. Luna's launch check reads only the user's own crash reports, redacts the home
+  folder, and shows them locally; nothing is sent anywhere.

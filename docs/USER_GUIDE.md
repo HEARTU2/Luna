@@ -2,14 +2,32 @@
 
 ## First launch
 
-Luna checks for macOS 14 or later on Apple silicon. The setup screen checks the two pinned
+Luna checks for macOS 14 or later on Apple silicon. **Check this Mac** lists what Luna needs, each
+marked ready or to do: an Apple silicon Mac, macOS 14 or later, an administrator account (for the
+one-time enrollment), at least 2 GB of free space and an iPhone or iPad app from the Mac App Store.
+
+![Check this Mac](screenshots/onboarding.png)
+
+The setup screen checks the two pinned
 preparation tools, whether an Apple Account session is available and whether this Mac has a saved
 enrollment. The two tools are included in Luna and set up by themselves; the setup screen only offers
 **Download** or **Choose…** if that fails. **Create Enrollment…** asks for an administrator password
 once. Use **Set Up Later** to browse and manage your library first.
 Return through **Help › Luna Setup…** or open **Settings › Apple Account** and **Settings › Installation**.
 
-![First-run setup on a Mac with no saved enrollment](screenshots/onboarding-setup.png)
+If this Mac has never had an iPhone or iPad app from the Mac App Store, macOS hasn't enrolled it
+yet, and the enrollment can't be created. The setup step then shows a four-step guide: **Open App
+Store**, sign in, **Get Currency Converter** (a free, roughly 10 MB iPhone app; any free app under
+"iPhone & iPad Apps" works), open it once, and come back. Luna checks again by itself when you return,
+or choose **Check Again**.
+
+![The enrollment guide on a Mac with no App Store iPhone app](screenshots/onboarding-setup.png)
+
+If creating the enrollment fails, Luna says why with numbered steps, the helper's own words under
+**Details**, and **Export Log…**, which saves a short report with no password, account or enrollment
+data. The latest report is also in `~/Library/Logs/Luna/Enrollment.log`.
+
+![An enrollment failure with steps and Export Log…](screenshots/enrollment-failure.png)
 
 Use only an account and packages you are authorized to use. **Sign In…** opens a sheet inside Luna:
 enter your Apple Account email and password, then the 6-digit code Apple sends to your other
@@ -84,6 +102,33 @@ install can add a missing license for a confirmed free app. Choose **File > Open
 single IPA that you are authorized to install. The pipeline checks package identity and suitability
 before writing to Applications. Read the native Gatekeeper first-launch confirmation if macOS
 presents one.
+
+Each step shows a progress bar with a percentage, the downloaded size and how long it has been
+running, so a stalled step is easy to spot.
+
+![Downloading an app, with progress](screenshots/install-progress.png)
+
+Before downloading, Luna compares the app's minimum iOS version with this Mac's macOS. An app that
+needs a newer macOS is refused with the version it needs; Apple Invites, for example, needs macOS 26.
+
+![An app that needs a newer macOS](screenshots/needs-newer-macos.png)
+
+After converting an app, Luna checks every program inside it against this Mac. It adds the folder
+where macOS keeps Swift libraries for iPhone and iPad apps to the app's search path, and links any
+framework this Mac lacks weakly, so the app opens and only the feature that uses it is unavailable.
+Then it signs the app again.
+
+When Luna opens, it checks the apps it installed earlier the same way. One that would close at launch
+is repaired on a copy, which replaces it only once it's signed and verified. The original is kept in
+`~/Library/Application Support/Luna/Repair Backups` and History lists **Repaired to open on this
+Mac**. Running and protected apps are left alone.
+
+If an app still closes right after Luna opens it, the install sheet explains the crash report: a
+missing library or framework, a missing part of macOS, a refused signature, or an app that stopped
+itself, which usually means it needs an iPhone-only service. **Details**, **Show Crash Report** and
+**Copy Details** help whoever looks into it.
+
+![An app that closed right after opening](screenshots/launch-problem.png)
 
 ![Operation Manager](screenshots/operation-manager.png)
 

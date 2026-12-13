@@ -19,6 +19,16 @@ installation once the Mac has a preparation enrollment, which Luna creates with 
   uses [ipatool](https://github.com/majd/ipatool) for App Store acquisition and
   [UnfairPlay](https://github.com/DrWhax/unfairplay) to prepare the package. It places the ad-hoc
   signed app in Applications and verifies the installed copy. Luna includes both tools.
+- **Open on more Macs.** After converting an app, Luna makes sure it can find the Swift libraries a
+  Mac keeps for iPhone and iPad apps, and links frameworks this Mac doesn't have weakly, so the app
+  opens and only the feature that needs them is missing. Apps installed earlier are repaired when
+  Luna opens, with the original kept. If an app still closes right after opening, Luna reads the
+  crash report and says why, and it refuses an app that needs a newer macOS before downloading it.
+- **Guide setup.** First-run setup checks the Mac (Apple silicon, macOS, an administrator account,
+  free space, an App Store iPhone or iPad app) and walks through each missing step. Every setup
+  failure has a plain explanation, numbered steps and **Export Log…**.
+- **Show progress.** Installs, updates and downloads show a progress bar, a percentage, the size and
+  how long each step has taken.
 - **Update** installed apps one at a time or in a reviewed batch. Luna keeps the previous copy and
   asks a running app to quit; it never forces one closed.
 - **Manage** your library: version, size, a protection switch that stops Luna from replacing or
@@ -100,6 +110,8 @@ quick build; Luna then downloads them on first use.
 
 - Conversion doesn't make an iPhone app a Mac app. Sign-in, push notifications, iCloud, app groups,
   hardware features and saved data can behave differently, or not work. Test an app before relying on it.
+- Some apps can't run on a Mac at all: they use iPhone-only services or need a newer macOS. Luna
+  explains these instead of fixing them.
 - Installed apps keep macOS's first-launch approval prompt. Luna never removes quarantine.
 - Power loss during a replacement, VoiceOver speech, notification delivery on every Mac and a
   multi-app batch against real accounts are not tested. See [Testing](docs/TESTING.md).
