@@ -213,3 +213,16 @@ func releaseNotesWithoutChangesProduceNothing(source: String) {
     #expect(String(text.characters).hasPrefix("see here now"))
     #expect(text.runs.allSatisfy { $0.link == nil && $0.imageURL == nil })
 }
+
+@Test func aBetaTestBuildIsOfferedItsStableRelease() throws {
+    let beta = try #require(SemanticVersion("1.2.0-beta.1"))
+    let stable = try #require(SemanticVersion("v1.2.0"))
+    #expect(beta < stable)
+    #expect(try #require(SemanticVersion("1.1.2")) < beta)
+    let repository = try #require(ReleaseRepository("sample/luna"))
+    let rows = Data("""
+        [{"tag_name":"v1.2.0","body":"Stable","draft":false,"prerelease":false}]
+        """.utf8)
+    let offered = try repository.select(rows, current: beta, includingPrereleases: false)
+    #expect(offered?.tag == "v1.2.0")
+}
