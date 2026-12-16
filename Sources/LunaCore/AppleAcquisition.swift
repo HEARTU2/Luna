@@ -63,20 +63,16 @@ public struct AppleAcquisition: Sendable {
                 }
             }
         }
-        let candidates = selected.map { [$0] } ?? [
-            URL(fileURLWithPath: "/opt/homebrew/bin/ipatool"),
-            URL(fileURLWithPath: "/usr/local/bin/ipatool"),
-            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/ipatool"),
-        ]
-        for candidate in candidates where FileManager.default.fileExists(atPath: candidate.path) {
-            if let executable = try? verify(candidate) { return Self(executable: executable) }
+        // Without Luna's private folder, only a copy chosen explicitly is used.
+        guard let selected, FileManager.default.fileExists(atPath: selected.path) else {
+            throw AcquisitionError.missingHelper
         }
-        throw candidates.contains(where: { FileManager.default.fileExists(atPath: $0.path) })
-            ? AcquisitionError.unverifiedHelper : AcquisitionError.missingHelper
+        guard let executable = try? verify(selected) else { throw AcquisitionError.unverifiedHelper }
+        return Self(executable: executable)
     }
 
     public static func install(into helpers: URL,
-                               progress: @escaping @Sendable (Int64) -> Void = { _ in }) async throws -> Self {
+                               progress: @escaping @Sendable (ByteProgress) -> Void = { _ in }) async throws -> Self {
         do {
             return Self(executable: try await Helpers.install(.ipatool, into: helpers, progress: progress))
         } catch let error as HelperError {
@@ -219,12 +215,13 @@ public struct AppleAcquisition: Sendable {
                 let grace = ContinuousClock.now.advanced(by: .seconds(1))
                 while process.isRunning && ContinuousClock.now < grace { usleep(20_000) }
                 if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                process.waitUntilExit()
+                process.waitForExit(limit: .seconds(2))
             }
             try? reader.close()
         }
 
-        let started = ContinuousClock.now
+        // Time asleep doesn't count as a stalled download.
+        let started = SuspendingClock.now
         let deadline = started.advanced(by: limits.total)
         var lastActivity = started
         var nextMeasure = started
@@ -234,7 +231,7 @@ public struct AppleAcquisition: Sendable {
         var reported: Int64 = 0
         while true {
             try Task.checkCancellation()
-            let now = ContinuousClock.now
+            let now = SuspendingClock.now
             guard now < deadline, limits.stall.map({ now < lastActivity.advanced(by: $0) }) ?? true else {
                 throw AcquisitionError.timeout
             }
@@ -242,7 +239,9 @@ public struct AppleAcquisition: Sendable {
             if count > 0 {
                 guard output.count + count <= 65_536 else { throw AcquisitionError.unavailable }
                 output.append(contentsOf: buffer.prefix(count))
-            } else if count == 0 && !process.isRunning {
+            } else if count == 0 {
+                // End of output: ipatool closed it by exiting. Don't wait for `isRunning`, which can
+                // lag by seconds on a busy Mac and would look like a stall.
                 break
             } else if count < 0 && errno != EAGAIN && errno != EINTR {
                 throw AcquisitionError.unavailable
@@ -262,7 +261,8 @@ public struct AppleAcquisition: Sendable {
             }
             if count <= 0 { usleep(75_000) }
         }
-        process.waitUntilExit()
+        // Bounded: if ipatool closed its output but keeps running, the download didn't succeed.
+        let status = process.exitStatus(limit: limits.stall ?? .seconds(30))
         var success = false
         var failure = AcquisitionError.unavailable
         for line in output.split(separator: 10) {
@@ -289,7 +289,7 @@ public struct AppleAcquisition: Sendable {
                 failure = .appleService
             }
         }
-        return Result(success: success && process.terminationStatus == 0, failure: failure)
+        return Result(success: success && status == 0, failure: failure)
     }
 
     /// `received` estimates downloaded bytes. ipatool fills `<name>.tmp` and sibling part folders, then

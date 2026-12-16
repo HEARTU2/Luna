@@ -74,17 +74,19 @@ struct OperationManagerView: View {
             if model.batchRunning || flow.hasOperation {
                 VStack(alignment: .leading, spacing: 8) {
                     if model.batchRunning {
-                        Text("Batch Update · \(model.batchResults.count) of \(model.batchTotal) reviewed").font(.headline)
+                        Text("Batch Update").font(.headline)
+                        OperationProgress(label: "\(model.batchResults.count) of \(model.batchTotal) apps reviewed",
+                                          fraction: model.batchTotal > 0
+                                              ? Double(model.batchResults.count) / Double(model.batchTotal) : nil,
+                                          compact: true)
                     }
                     if flow.hasOperation {
                         Text(flow.title).fontWeight(.medium)
                         if flow.busy {
-                            ProgressView().controlSize(.small).accessibilityLabel(flow.stageTitle)
-                        }
-                        Text(flow.stageTitle).foregroundStyle(.secondary)
-                        if flow.downloadedBytes > 0, flow.busy {
-                            Text("\(ByteCountFormatter.string(fromByteCount: flow.downloadedBytes, countStyle: .file)) received")
-                                .monospacedDigit()
+                            OperationProgress(label: flow.stageTitle, fraction: flow.progressFraction,
+                                              detail: flow.transferDetail, since: flow.stageStarted, compact: true)
+                        } else {
+                            Text(flow.stageTitle).foregroundStyle(.secondary)
                         }
                     }
                     HStack {

@@ -52,6 +52,42 @@ private final class FakeApp: QuittableApp {
         #expect(saved.outcome == "failed")
         #expect(saved.backup == nil)
         #expect(try transaction.hiddenCopies().isEmpty)
+        // The app is exactly as it was, so nothing needs inspecting and the app isn't blocked.
+        #expect(!saved.needsInspection)
+        #expect(OperationReconciliation.concerns(directory: journal.url.deletingLastPathComponent(),
+                                                 applicationFolders: [transaction.applications]).isEmpty)
+    }
+}
+
+/// A failure before the installed copy is touched, such as a full disk or an app that was reopened,
+/// must not leave the app marked as needing recovery.
+@Test(arguments: ["source missing", "verification refused", "target running"], [true, false])
+func aFailureBeforePlacementNeedsNoRecovery(reason: String, replacing: Bool) throws {
+    try withTransaction { transaction in
+        let before = try snapshot(transaction.previous)
+        let journal = transaction.journal(persist)
+        let source = reason == "source missing" ? transaction.root.appendingPathComponent("Absent.app") : transaction.source
+        let expected: ApplicationInstallError = switch reason {
+        case "source missing": .copyFailed
+        case "verification refused": .invalidApp
+        default: .targetRunning
+        }
+        #expect(throws: expected) {
+            try ApplicationInstall.install(source, named: "Fresh", replacing: replacing ? transaction.previous : nil,
+                                           in: transaction.applications, journal: journal, receipt: transaction.receipt,
+                                           beforePlacement: {
+                if reason == "target running" { throw ApplicationInstallError.targetRunning }
+            }) { _ in
+                if reason == "verification refused" { throw ApplicationInstallError.invalidApp }
+            }
+        }
+        let saved = try #require(journal.load())
+        #expect(!saved.needsInspection)
+        #expect(saved.backup == nil)
+        #expect(!OperationReceipt.closing(saved: saved, current: transaction.receipt, placementStarted: true).reachedApplications)
+        #expect(OperationReconciliation.concerns(directory: journal.url.deletingLastPathComponent(),
+                                                 applicationFolders: [transaction.applications]).isEmpty)
+        #expect(try snapshot(transaction.previous) == before)
     }
 }
 
@@ -291,6 +327,13 @@ private func endNow() -> Never {
 }
 #endif
 
+@Test func longFileNamesAreCutBetweenCharacters() {
+    let name = ApplicationInstall.sanitize("a" + String(repeating: "界", count: 60))
+    #expect(name.utf8.count <= 120)
+    #expect(name == "a" + String(repeating: "界", count: 39))
+    #expect(ApplicationInstall.sanitize("  ..A/B:C ") == "ABC")
+}
+
 // MARK: Fixtures
 
 private func persist(_ receipt: OperationReceipt, _ url: URL) throws {
@@ -384,8 +427,10 @@ private func withTransaction(_ body: (Transaction) throws -> Void) throws {
         let fixture = root.appendingPathComponent("Fixture")
         var first: LunaSessionLock? = try LunaSessionLock(support: original)
         let independent = try LunaSessionLock(support: fixture)
+        // A plain Bool: handing the lock itself to #expect can keep it alive past `first = nil`.
+        let held = first != nil
         withExtendedLifetime(independent) {
-            #expect(first != nil)
+            #expect(held)
             #expect(throws: LunaSessionLock.Failure.inUse) { try LunaSessionLock(support: original) }
         }
         first = nil

@@ -272,7 +272,7 @@ struct InstalledDetailView: View {
                             else { confirmUnprotect = true }
                         }
                     ))
-                    .disabled(model.installation.busy || model.installationUnavailable)
+                    .disabled(model.isFixture || model.managementBusy)
                     DisclosureGroup("Technical Details") {
                         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 6) {
                             row("Build", app.build ?? "Unknown")

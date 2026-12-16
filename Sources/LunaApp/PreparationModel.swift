@@ -3,6 +3,7 @@ import Foundation
 import Darwin
 import LunaCore
 import Observation
+import UniformTypeIdentifiers
 
 enum PreparationError: LocalizedError {
     case needsAccount, needsEnrollment, components
@@ -17,7 +18,8 @@ enum PreparationError: LocalizedError {
 }
 
 /// Owns the pieces of setup: the two verified helpers, the Apple Account session and the saved
-/// private enrollment. Helper downloads happen only here. Luna never requests administrator access.
+/// private enrollment. Helper downloads happen only here. The one administrator request is the enrollment
+/// export, started by the person.
 @MainActor
 @Observable
 final class PreparationModel {
@@ -46,8 +48,11 @@ final class PreparationModel {
     private(set) var account = AccountState.unknown
     private(set) var enrollment = EnrollmentStatus.unknown
     private(set) var working: String?
-    private(set) var downloadedBytes: Int64 = 0
+    /// The helper download in progress, if any.
+    private(set) var transfer: ByteProgress?
     var error: String?
+    /// The last failed enrollment attempt, shown with its steps until the next attempt.
+    private(set) var enrollmentFailure: EnrollmentLog?
 
     // Observed: `busy`, `canSignIn` and `canCreateEnrollment` read these, and Settings' buttons must
     // turn back on the moment a check finishes. Ignored, the last change (`task = nil`) never redrew
@@ -55,6 +60,7 @@ final class PreparationModel {
     private(set) var ipatool: AppleAcquisition?
     private(set) var unfairplay: UnfairPlay?
     private var task: Task<Void, Never>?
+    @ObservationIgnored private var checkingEverything = false
     @ObservationIgnored private let defaults = UserDefaults.standard
 
     init(support: URL, isFixture: Bool = false) {
@@ -92,14 +98,38 @@ final class PreparationModel {
     }
 
     func refresh() async {
+        checkReadiness()
         await prepare(downloadMissing: false)
+    }
+
+    /// What this Mac has for setup, read without a password. Nil until first read.
+    private(set) var readiness: SetupReadiness?
+
+    /// Rereads the checks that change outside Luna, such as an iPhone app installed from the App Store.
+    func checkReadiness() {
+        if isFixture {
+            readiness = SetupReadiness(appleSilicon: Self.compatibleMac, supportedSystem: true, administrator: true,
+                                       freeBytes: 120_000_000_000, appStoreMobileApps: [])
+            return
+        }
+        readiness = SetupReadiness.current()
+    }
+
+    /// Whether the enrollment guide should lead: no enrollment yet and no App Store iPhone or iPad app.
+    var needsMobileAppFirst: Bool {
+        guard case .missing = enrollment, let readiness else { return false }
+        return !readiness.hasMobileApp
+    }
+
+    func openSuggestedApp() {
+        NSWorkspace.shared.open(SetupReadiness.suggestedApp.url)
     }
 
     /// Makes the tools that ship inside Luna ready without a download. Cheap when they already are.
     func setUpIncludedTools() async {
         guard !isFixture, Self.compatibleMac, task == nil, Helpers.bundledDirectory() != nil else { return }
         task = Task {
-            defer { task = nil }
+            defer { finish() }
             try? paths.make()
             await locate(.ipatool)
             await locate(.unfairplay)
@@ -121,12 +151,21 @@ final class PreparationModel {
             if enrollment == .unknown || !isFixture {
                 enrollment = isFixture && UIFixture.enrollmentState == "ready" ? .ready(models: 0) : .missing
                 creatingEnrollment = isFixture && UIFixture.enrollmentState == "creating"
+                if isFixture && UIFixture.enrollmentState == "notEnrolled" { enrollmentFailure = Self.fixtureFailure }
             }
             return
         }
-        if let task { await task.value; return }
+        // Join a check that does the same. Any other work, such as setting up the included tools, doesn't
+        // check the account, so wait for it and then look.
+        if checkingEverything, !downloadMissing, let task { await task.value; return }
+        while let task { await task.value }
+        if Task.isCancelled { return }
+        checkingEverything = true
         task = Task {
-            defer { task = nil }
+            defer {
+                checkingEverything = false
+                finish()
+            }
             await loadState(downloadMissing: downloadMissing)
         }
         await task?.value
@@ -139,8 +178,16 @@ final class PreparationModel {
             ? "Select the ipatool 2.8.1 Apple silicon executable."
             : "Select the UnfairPlay 0.4.0 executable."
         panel.prompt = "Select \(tool == .ipatool ? "ipatool" : "UnfairPlay")"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url, !busy else { return }
         work("Checking \(label(tool))…")
+        task = Task {
+            defer { finish() }
+            await use(url, as: tool)
+        }
+        await task?.value
+    }
+
+    private func use(_ url: URL, as tool: Tool) async {
         do {
             if tool == .ipatool {
                 let executable = try await background { try AppleAcquisition.verify(url) }
@@ -154,15 +201,19 @@ final class PreparationModel {
                 await loadState(downloadMissing: false)
             }
         } catch {
-            self.error = error.localizedDescription
+            if !Task.isCancelled { self.error = error.localizedDescription }
         }
+    }
+
+    private func finish() {
+        task = nil
         working = nil
     }
 
     func download(_ tool: Tool) async {
         guard !isFixture, Self.compatibleMac, !busy else { return }
         task = Task {
-            defer { task = nil }
+            defer { finish() }
             await install(tool)
         }
         await task?.value
@@ -170,20 +221,20 @@ final class PreparationModel {
 
     private func install(_ tool: Tool) async {
         error = nil
-        downloadedBytes = 0
+        transfer = nil
         tools[tool] = .checking
         work("Downloading \(label(tool))…")
         do {
             try paths.make()
             if tool == .ipatool {
-                let provider = try await AppleAcquisition.install(into: paths.helpers) { [weak self] bytes in
-                    Task { @MainActor [weak self] in self?.downloadedBytes = bytes }
+                let provider = try await AppleAcquisition.install(into: paths.helpers) { [weak self] progress in
+                    Task { @MainActor [weak self] in self?.transfer = progress }
                 }
                 ipatool = provider
                 defaults.removeObject(forKey: tool.preference)
             } else {
-                let provider = try await UnfairPlay.install(into: paths.helpers) { [weak self] bytes in
-                    Task { @MainActor [weak self] in self?.downloadedBytes = bytes }
+                let provider = try await UnfairPlay.install(into: paths.helpers) { [weak self] progress in
+                    Task { @MainActor [weak self] in self?.transfer = progress }
                 }
                 try await background { try provider.checkVersion() }
                 unfairplay = provider
@@ -198,11 +249,18 @@ final class PreparationModel {
             }
         }
         working = nil
-        downloadedBytes = 0
+        transfer = nil
     }
 
     private func loadState(downloadMissing: Bool) async {
         error = nil
+        // Cancelling puts back what was known instead of leaving "Checking…" behind.
+        let before = tools.mapValues { $0 == .checking ? .missing : $0 }
+        defer {
+            if Task.isCancelled {
+                for tool in Tool.allCases where tools[tool]?.isReady != true { tools[tool] = before[tool] ?? .missing }
+            }
+        }
         tools[.ipatool] = .checking
         tools[.unfairplay] = .checking
         if (try? paths.make()) == nil {
@@ -233,6 +291,7 @@ final class PreparationModel {
             }
             tools[tool] = .ready(version: tool.version)
         } catch {
+            if Task.isCancelled { return }
             if tool == .ipatool { ipatool = nil } else { unfairplay = nil }
             let missing = (error as? AcquisitionError) == .missingHelper ||
                 (error as? HelperError) == .missing(tool.title)
@@ -243,12 +302,17 @@ final class PreparationModel {
     /// Luna's one administrator operation, started only by the person's click. See `EnrollmentExport`.
     func createEnrollment() async {
         guard canCreateEnrollment else { return }
+        enrollmentFailure = nil
         if isFixture {
-            // The preview pretends the password was entered and the export succeeded.
+            // The preview pretends the password was entered. It fails when asked to show the failure.
             creatingEnrollment = true
             try? await Task.sleep(for: .seconds(1.5))
             creatingEnrollment = false
-            enrollment = .ready(models: 0)
+            if UIFixture.enrollmentState == "notEnrolled" {
+                enrollmentFailure = Self.fixtureFailure
+            } else {
+                enrollment = .ready(models: 0)
+            }
             return
         }
         guard let tool = unfairplay else { return }
@@ -263,10 +327,62 @@ final class PreparationModel {
         } catch EnrollmentExportError.cancelled {
         } catch is CancellationError {
         } catch {
-            self.error = error.localizedDescription
+            let failure = error as? EnrollmentExportError
+                ?? .helperFailed(details: EnrollmentExport.redact(error.localizedDescription))
+            let log = EnrollmentLog(lunaVersion: Self.lunaVersion, unfairPlayVersion: Tool.unfairplay.version,
+                                    accountState: accountDescription, error: failure)
+            enrollmentFailure = log
+            _ = try? log.save()
         }
         creatingEnrollment = false
         await checkEnrollment()
+    }
+
+    /// Saves the last enrollment log where the person chooses.
+    func exportEnrollmentLog() {
+        guard let log = enrollmentFailure else { return }
+        let panel = NSSavePanel()
+        let day = log.date.formatted(.iso8601.year().month().day())
+        panel.nameFieldStringValue = "Luna Enrollment Log \(day).txt"
+        panel.allowedContentTypes = [.plainText]
+        panel.canCreateDirectories = true
+        let text = log.text
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try Data(text.utf8).write(to: url, options: .atomic)
+            } catch {
+                Task { @MainActor in
+                    self?.error = "Luna couldn’t write the log. Choose a writable folder and try again."
+                }
+            }
+        }
+    }
+
+    func openAppStore() {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.AppStore") else { return }
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    private var accountDescription: String {
+        switch account {
+        case .signedIn: "signed in"
+        case .signedOut: "signed out"
+        case .checking, .unknown: "not checked"
+        case .failed: "check failed"
+        }
+    }
+
+    static var lunaVersion: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "unknown"
+        let build = info?["CFBundleVersion"] as? String
+        return build.map { "\(short) (\($0))" } ?? short
+    }
+
+    static var fixtureFailure: EnrollmentLog {
+        EnrollmentLog(lunaVersion: lunaVersion, unfairPlayVersion: Tool.unfairplay.version, accountState: "signed in",
+                      error: .notEnrolled(details: "no enrollment SIDB found"))
     }
 
     /// Reads the saved enrollment without touching the tools or the account, so the main window knows
@@ -311,7 +427,7 @@ final class PreparationModel {
             return account == .signedIn
         } catch {
             guard generation == accountCheck else { return account == .signedIn }
-            account = .failed(error.localizedDescription)
+            account = Task.isCancelled ? .unknown : .failed(error.localizedDescription)
             throw error
         }
     }
@@ -516,8 +632,8 @@ final class PreparationModel {
     }
 
     func cancel() {
-        guard busy else { return }
-        task?.cancel()
+        guard let task else { return }
+        task.cancel()
         working = "Cancelling…"
     }
 

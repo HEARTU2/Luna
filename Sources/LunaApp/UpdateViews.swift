@@ -46,7 +46,14 @@ struct LunaUpdateView: View {
     let model: LunaModel
     let release: LunaRelease
     @Environment(\.dismiss) private var dismiss
-    @State private var installing: String?
+    /// The update in progress: a label, the overall fraction (download is most of it) and bytes.
+    private struct Installing: Equatable {
+        var label: String
+        var fraction: Double?
+        var detail: String?
+    }
+    @State private var installing: Installing?
+    @State private var stepStarted = Date.now
     @State private var failure: String?
     @State private var task: Task<Void, Never>?
 
@@ -56,7 +63,8 @@ struct LunaUpdateView: View {
             return
         }
         failure = nil
-        installing = "Downloading…"
+        installing = Installing(label: "Downloading Luna \(versionName(release.tag))…", fraction: 0)
+        stepStarted = .now
         let app = Bundle.main.bundleURL
         let backups = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Luna/Previous Versions", isDirectory: true)
@@ -66,18 +74,24 @@ struct LunaUpdateView: View {
                 let installed = try await LunaUpdater.install(tag: tag, repository: repository, replacing: app,
                                                               backups: backups, bundleIdentifier: identifier) { phase in
                     Task { @MainActor in
-                        installing = switch phase {
-                        case .downloading(let bytes) where bytes > 0:
-                            "Downloading… \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"
-                        case .downloading: "Downloading…"
-                        case .verifying: "Checking the signature…"
-                        case .installing: "Installing…"
+                        let next: Installing = switch phase {
+                        case .downloading(let progress):
+                            Installing(label: "Downloading Luna \(versionName(tag))…",
+                                       fraction: progress.fraction.map { 0.85 * $0 },
+                                       detail: progress.received > 0 ? progress.description : nil)
+                        case .verifying: Installing(label: "Checking the signature and the app…", fraction: 0.88)
+                        case .installing: Installing(label: "Installing…", fraction: 0.95)
                         }
+                        if next.label != installing?.label { stepStarted = .now }
+                        installing = next
                     }
                 }
-                installing = "Relaunching…"
+                installing = Installing(label: "Relaunching…", fraction: 1)
                 try LunaUpdater.relaunch(installed)
                 NSApp.terminate(nil)
+                // Still here: something refused to quit. The new copy is in place and opens after this one ends.
+                installing = nil
+                failure = "Luna \(versionName(tag)) is installed. Quit Luna when its current work is done, and the new version opens."
             } catch is CancellationError {
                 installing = nil
             } catch {
@@ -113,10 +127,8 @@ struct LunaUpdateView: View {
                 .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)) }
             }
             if let installing {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(installing).font(.callout)
-                }
+                OperationProgress(label: installing.label, fraction: installing.fraction,
+                                  detail: installing.detail, since: stepStarted)
             } else if let failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout).foregroundStyle(.orange)
@@ -142,6 +154,7 @@ struct LunaUpdateView: View {
                 dismiss()
             }
             .buttonStyle(.link)
+            .disabled(installing != nil)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(24)

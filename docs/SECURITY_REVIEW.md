@@ -13,7 +13,7 @@ Its update check sends the optional read-only token only to `api.github.com`. Se
 
 | # | Severity | Finding | Fix and evidence |
 | --- | --- | --- | --- |
-| F1 | **High** | Enrollment setup ran a helper as root from a folder the signed-in user can write. The digest was checked only when the helper was located, not before the root run, and the prompt could stay open for 15 minutes. Any process of that user could substitute the file and gain root once the owner approved. The output path was also user-writable. The step started automatically from an install when enrollment was missing. | Removed. Luna has no path that requests administrator access. `noSourcePathRequestsAdministratorPrivileges` reads the sources; the built binary contains none of the prompt strings. |
+| F1 | **High** | Enrollment setup ran a helper as root from a folder the signed-in user can write. The digest was checked only when the helper was located, not before the root run, and the prompt could stay open for 15 minutes. Any process of that user could substitute the file and gain root once the owner approved. The output path was also user-writable. The step started automatically from an install when enrollment was missing. | Removed in build 6, then redesigned in 1.1.0 (below). |
 | F2 | Medium | UnfairPlay ran after its digest had been checked only at location time. | Verified again before every run. A fixture script with the wrong digest is refused without executing. |
 | F3 | Medium | Luna removed `com.apple.quarantine` from each app it installed, bypassing Gatekeeper's decision. | Removed. Tested with a quarantined fixture bundle. **Not tested with a real converted app.** |
 | F4 | Medium | A running app was force-terminated after three seconds, risking unsaved data. New installs also terminated running copies. | One ordinary quit request, then the update stops. Only replacements ask. Verified with a real developer-built app that refused and later accepted. |
@@ -83,7 +83,7 @@ recovery builds from distribution.
 | R2 | Medium | Pinned third-party helpers run unsandboxed with the user's full rights. The pin proves identity, not safety. As of 0.5.1 both ship inside the app. | Independent helper audit remains open. |
 | R3 | Medium | No automatic rollback when confirmation fails after placement. Restore is manual. | Document the recovery procedure. |
 | R4 | Medium | Retained backups accumulate as hidden bundles, and a reviewed receipt can't be dismissed, so unresolved evidence can block batch updates. | Review and resolve evidence before retrying. |
-| R5 | Low | A same-user process can still swap a helper between verification and launch, including during sign-in, where a swapped helper would receive the account password Luna types to it. Luna verifies the pinned digest immediately before each launch. Helper search includes Homebrew and `/usr/local` folders. | Independent review remains open. |
+| R5 | Low | A same-user process can still swap a helper between verification and launch, including during sign-in, where a swapped helper would receive the account password Luna types to it. Luna verifies the pinned digest immediately before each launch. Since 1.2.0 Luna runs only its own copies in its private folder, or one chosen in Settings; it no longer searches Homebrew, `/usr/local` or `~/.local/bin`. | Independent review remains open. |
 | R6 | Low | Build 6 wrote receipts atomically without a forced flush. | 0.5.0 flushes before publication. Power loss is untested. |
 | R7 | Low | Build 6 matched install registry entries by path alone. | 0.5.0 also verifies the bundle identifier. |
 | R8 | Low | Build 6 allowed concurrent Luna processes for one state folder. | 0.5.0 takes a per-state-directory lock. |
@@ -100,3 +100,33 @@ and release requests (ephemeral, bounded, restricted redirects); account handlin
 status is read, helper output isn't stored, no logging calls in the app); export allowlist and CSV
 formula escaping; fixture isolation (fingerprints of production data, preferences and installed apps
 were unchanged by fixture sessions). See [Testing](TESTING.md) for current coverage and gaps.
+
+### Luna 1.2.0: changing converted apps so they open
+
+Luna now edits the Mach-O load commands of apps it converted, then signs them again ad hoc. This is
+the same trust level UnfairPlay's conversion already gives them; no Apple or developer signature is
+removed that wasn't already replaced.
+
+- Only three changes are made, and never to code or data: an `LC_RPATH` for
+  `/System/iOSSupport/usr/lib/swift` added to the main executable inside existing zero padding
+  before the first section (refused if the padding isn't zero), `LC_LOAD_DYLIB` turned into
+  `LC_LOAD_WEAK_DYLIB` for a system library this Mac doesn't have, and the weak-import bit set on
+  that library's imports in the chained-fixup table or bind opcodes. Sizes and offsets don't change.
+- A library counts as missing only when it isn't in this Mac's shared cache or on disk, including
+  under `/System/iOSSupport`. The app's own frameworks are never weakened when present.
+- Malformed headers, unknown fixup formats and bind streams that can't be read to the end are left
+  untouched, and load commands shorter than their fields are refused. Changed nested libraries and every
+  bundle around them are signed inside out with entitlements and flags preserved,
+  then the app is verified with `codesign --verify --deep --strict`.
+- At launch, repairs run only on apps in Luna's flat converted layout that aren't protected or
+  running. The repair is made on a copy; the original moves to
+  `~/Library/Application Support/Luna/Repair Backups` (0700) only after the copy is signed and
+  verified, and it's put back if the swap fails.
+- Weak-linking turns a guaranteed failure at launch into a possible crash later if the app calls the
+  missing feature. Luna's launch check reads only the user's own crash reports, redacts the home
+  folder, and shows them locally; nothing is sent anywhere. If an app stopped inside CloudKit, Luna also
+  reads that one process's CloudKit lines from the last five minutes of the macOS log.
+- Two Macs have run these repairs: macOS 15.8.3 and macOS 27.2. On the second, an app that had failed
+  at launch opened after its repair, with no later crash report.
+- Downloads for Luna and its tools changed how they report progress. The size limits, the allowed hosts
+  and the checks after a download are the same.

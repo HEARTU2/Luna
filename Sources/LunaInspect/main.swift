@@ -73,7 +73,7 @@ struct Inspect {
                 try Helpers.verifyBundle(in: URL(fileURLWithPath: arguments[1], isDirectory: true))
                 for tool in Helpers.all { print("\(tool.displayName) \(tool.version)\tmatches its pin") }
             default:
-                fail("Usage: luna-inspect inventory | catalog '<name or App Store URL>' | availability '<App Store URL>' | ipa '<IPA file>' | executable '<Mach-O file>' | fetch-helpers '<folder>' | verify-helpers '<folder>'", code: 2)
+                fail("Usage: luna-inspect inventory | updates ['<country code>'] | catalog '<name or App Store URL>' | availability '<App Store URL>' | ipa '<IPA file>' | executable '<Mach-O file>' | fetch-helpers '<folder>' | verify-helpers '<folder>'", code: 2)
             }
         } catch {
             fail(error.localizedDescription, code: 1)

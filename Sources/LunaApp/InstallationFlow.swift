@@ -37,8 +37,15 @@ final class InstallationFlow {
     }
 
     private(set) var state: State = .idle {
-        didSet { saveProgress() }
+        didSet {
+            if stageKey(state) != stageKey(oldValue) { stageStarted = .now }
+            saveProgress()
+        }
     }
+    /// When the current step began, for the elapsed time under the progress bar.
+    private(set) var stageStarted = Date.now
+    /// The App Store's listed size of the package being downloaded, when known.
+    private(set) var expectedBytes: Int64?
     private(set) var currentReceipt: OperationReceipt?
     private(set) var cancellationRequested = false
     private(set) var placementStarted = false
@@ -78,6 +85,45 @@ final class InstallationFlow {
     }
 
     var busy: Bool { operation != nil }
+
+    /// The whole operation's progress from 0 to 1, or nil when the current step can't be measured.
+    /// For a download, the download is most of the time; the steps after it each start at a fixed
+    /// point, so the bar always moves forward and only within a download does it move smoothly.
+    var progressFraction: Double? {
+        let downloads = isStoreOperation
+        let start: Double
+        switch state {
+        case .downloading:
+            guard let fraction = ByteProgress(received: downloadedBytes, expected: expectedBytes).fraction else { return nil }
+            return 0.7 * fraction
+        case .reading: start = downloads ? 0.70 : 0.0
+        case .decrypting: start = downloads ? 0.74 : 0.10
+        case .converting: start = downloads ? 0.82 : 0.35
+        case .installing: start = downloads ? 0.92 : 0.75
+        case .opening: start = downloads ? 0.97 : 0.92
+        default: return nil
+        }
+        return start
+    }
+
+    /// "12 MB of 340 MB" while downloading.
+    var transferDetail: String? {
+        guard case .downloading = state, downloadedBytes > 0 else { return nil }
+        return ByteProgress(received: downloadedBytes, expected: expectedBytes).description
+    }
+
+    private var isStoreOperation: Bool {
+        if case .store = origin { return true }
+        return false
+    }
+
+    private func stageKey(_ state: State) -> String {
+        switch state {
+        case .preparing(let text): "preparing:\(text)"
+        case .downloading: "downloading"
+        default: String(describing: state).components(separatedBy: "(").first ?? ""
+        }
+    }
     var title: String {
         if let replacing { return "Update \(replacing.name)" }
         return selected.map { "Install \($0.name)" } ?? "Install an IPA"
@@ -112,6 +158,13 @@ final class InstallationFlow {
         reset()
         selected = app
         origin = .store(app, appID: app.id)
+        // Say so before downloading when the listing already shows the app needs a newer macOS.
+        do {
+            try MacCompatibility.check(minimumIOS: app.details.minimumOS, appName: app.name)
+        } catch {
+            state = .message(Failure(message: error.localizedDescription, canRetry: false, storeURL: nil, retry: nil))
+            return
+        }
         start()
     }
 
@@ -133,6 +186,51 @@ final class InstallationFlow {
         replacing = target
         origin = .local(url)
         start()
+    }
+
+    /// The preview's result screens, for screenshots: nothing is downloaded or installed.
+    func showFixtureResult(_ kind: String, app: InstalledApp?) {
+        guard preparation.isFixture, !busy else { return }
+        reset()
+        selected = UIFixture.listings(in: .us).first
+        switch kind {
+        case "launchProblem", "needsICloud":
+            guard let app else { return }
+            state = .installed(app)
+            launchProblem = kind == "needsICloud" ? UIFixture.iCloudProblem : UIFixture.launchProblem
+        case "needsNewerMacOS":
+            let error = MacCompatibilityError.needsNewerMacOS(app: "Field Atlas", minimumIOS: "26.0",
+                                                              required: 26, current: 15)
+            state = .message(Failure(message: error.localizedDescription, canRetry: false, storeURL: nil, retry: nil))
+        default: break
+        }
+    }
+
+    /// The preview's progress demonstration: the same states and progress as a store install, timed
+    /// by the clock. Nothing is downloaded or installed; it ends on an explanation.
+    func simulateInstall(_ app: StoreApp) {
+        guard preparation.isFixture, !busy else { return }
+        reset()
+        selected = app
+        origin = .store(app, appID: app.id)
+        expectedBytes = app.details.listedBytes ?? 18_473_000
+        operation = Task {
+            defer { operation = nil }
+            let total = expectedBytes ?? 0
+            state = .downloading(app.name)
+            for step in 1...40 {
+                try? await Task.sleep(for: .milliseconds(250))
+                if Task.isCancelled { return }
+                downloadedBytes = total * Int64(step) / 40
+            }
+            for next in [State.reading, .decrypting, .converting, .installing, .opening] {
+                state = next
+                try? await Task.sleep(for: .seconds(2))
+                if Task.isCancelled { return }
+            }
+            state = .message(Failure(message: "This preview only simulates installing \(app.name). Nothing was downloaded or installed.",
+                                     canRetry: false, storeURL: nil, retry: nil))
+        }
     }
 
     static func pickIPA() -> URL? {
@@ -207,7 +305,15 @@ final class InstallationFlow {
 
     private func runStore(_ app: StoreApp) async throws {
         guard let origin, case .store(_, let appID) = origin else { return }
-        try DiskSpace.check(listedBytes: selected?.details.listedBytes, available: DiskSpace.available())
+        // An update starts from the installed app, without the store's listing; ask for its size so
+        // the download can show a percentage. Without an answer the bar runs indeterminate.
+        var listed = selected?.details.listedBytes
+        if listed == nil {
+            listed = try? await catalog.lookup(bundleIDs: [app.bundleID], storefront: app.storefront)
+                .first(where: { $0.bundleID == app.bundleID })?.details.listedBytes
+        }
+        expectedBytes = listed
+        try DiskSpace.check(listedBytes: listed, available: DiskSpace.available())
         let package = try InstallationPackage()
         self.package = package
         var keep = false
@@ -286,17 +392,17 @@ final class InstallationFlow {
             return
         }
         appStoreApp = app
-        openInStore(app)
-        state = .appStore
+        if openInStore(app) { state = .appStore }
     }
 
-    private func openInStore(_ app: StoreApp) {
+    private func openInStore(_ app: StoreApp) -> Bool {
         guard let store = storeReceiver ?? workspace.urlForApplication(withBundleIdentifier: "com.apple.AppStore") else {
             state = .message(Failure(message: "The App Store application couldn’t be found.",
                                      canRetry: false, storeURL: app.storeURL, retry: nil))
-            return
+            return false
         }
         workspace.open([app.storeURL], withApplicationAt: store, configuration: NSWorkspace.OpenConfiguration())
+        return true
     }
 
     /// The native Mac fallback finishes in the App Store, so Luna looks for the app afterwards.
@@ -304,12 +410,13 @@ final class InstallationFlow {
         guard let app = appStoreApp, !appStoreFinished else { return }
         if workspace.urlForApplication(withBundleIdentifier: app.bundleID) != nil {
             appStoreFinished = true
-            appStoreApp = app
+            // A check that found nothing yet replaced this screen with its message.
+            state = .appStore
             record(HistoryEntry(name: app.name, bundleID: app.bundleID, version: nil,
                                 event: .installed, source: .appStore))
         } else {
             state = .message(Failure(message: "Luna doesn’t see \(app.name) in Applications yet. Finish in the App Store, then check again.",
-                                     canRetry: false, storeURL: app.storeURL,
+                                     canRetry: true, storeURL: app.storeURL,
                                      retry: { [weak self] in self?.checkAppStore() }))
         }
     }
@@ -330,6 +437,8 @@ final class InstallationFlow {
             try package.prepare(from: source, expectedBundleID: expected, protecting: protected)
         }
         let report = validated.report
+        try MacCompatibility.check(minimumIOS: report.minimumOS,
+                                   appName: report.displayName ?? selected?.name ?? replacing?.name ?? "This app")
         // The batch reviewed the store's listed version; compare it with the store's version of this
         // download, since the app's own version may be numbered differently (Waymo: 2.0.0 vs 157).
         if let reviewedVersion,
@@ -425,6 +534,8 @@ final class InstallationFlow {
             saved.recovery = replacing == nil ? "not needed" : "manual inspection available"
             try journal.save(saved)
         }
+        launchProblem = nil
+        let openedAt = Date.now
         if !isBatch {
             state = .opening
             // The completion-handler form keeps the workspace on this actor.
@@ -440,6 +551,23 @@ final class InstallationFlow {
         package.remove()
         self.package = nil
         state = .installed(installed)
+        if !isBatch { watchFirstLaunch(of: final, since: openedAt) }
+    }
+
+    /// Why the app just opened closed again, if it did; shown on the installed sheet.
+    var launchProblem: LaunchProblem?
+
+    /// Watches the first seconds after opening: if macOS writes a crash report for the app, Luna says why
+    /// instead of leaving only macOS's general "cannot be opened" message.
+    private func watchFirstLaunch(of app: URL, since: Date) {
+        guard let executable = try? ApplicationInstall.executableURL(in: app).lastPathComponent else { return }
+        Task {
+            let problem = await Task.detached(priority: .utility) {
+                LaunchProblem.find(executable: executable, since: since)
+            }.value
+            guard case .installed(let installed) = state, installed.bundleURL == app else { return }
+            launchProblem = problem
+        }
     }
 
     private func decrypt(_ package: InstallationPackage, report: IPAPreflight) async throws {
@@ -483,7 +611,10 @@ final class InstallationFlow {
                          decrypted: URL? = nil) async throws -> URL {
         guard let tool = preparation.unfairplay else { throw UnfairPlayError.missingHelper }
         let input = decrypted ?? package.decryptedURL
-        _ = try await background { try tool.convert(decrypted: input, to: package.appURL) }
+        let app = package.appURL
+        _ = try await background { try tool.convert(decrypted: input, to: app) }
+        // Let the app find Swift libraries a Mac has only as Catalyst copies, such as CoreNFC's.
+        _ = try await background { try CatalystLibraryRepair.repair(app: app) }
         guard try ApplicationInstall.infoValue("CFBundleIdentifier", in: package.appURL) == report.bundleID,
               try ApplicationInstall.infoValue("CFBundleShortVersionString", in: package.appURL) == report.version,
               try ApplicationInstall.infoValue("CFBundleVersion", in: package.appURL) == report.build else {
@@ -574,11 +705,16 @@ final class InstallationFlow {
         appStoreApp = nil
         appStoreFinished = false
         downloadedBytes = 0
+        expectedBytes = nil
     }
 
     private func run(_ body: @escaping @MainActor () async throws -> Void) {
+        // A long download or preparation shouldn't be stopped by the Mac going to sleep on its own.
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated,
+                                                             reason: "Installing an app with Luna")
         operation = Task {
             defer {
+                ProcessInfo.processInfo.endActivity(activity)
                 finishReceipt()
                 operation = nil
                 inventoryChanged()
@@ -621,6 +757,9 @@ final class InstallationFlow {
         if closing.reachedApplications {
             if receipt.needsInspection {
                 receipt.explanation = "Inspect the installed copy and any retained backup before making changes."
+            } else if case .message(let failure) = state {
+                // The previous copy was put back.
+                receipt.explanation = failure.message
             }
         } else {
             receipt.stage = "stopped before installation"
@@ -649,19 +788,26 @@ final class InstallationFlow {
 
     private func fail(_ error: Error) {
         let domain = switch error {
-        case is IPAError: "Package validation"
+        case is IPAError, is MachOInspectionError: "Package validation"
         case is AcquisitionError: "App Store acquisition"
-        case is UnfairPlayError, is HelperError: "Preparation"
+        case is UnfairPlayError, is HelperError, is CatalystLibraryRepairError, is PreparationError: "Preparation"
         case is ApplicationInstallError: "Installation"
+        case is MacCompatibilityError: "macOS compatibility"
         default: "Luna operation"
         }
+        // Only what the record shows was moved counts. Stopping before that, or putting the previous
+        // copy back, leaves the Applications folder as it was, and the specific reason is what helps.
         let mutationPossible: Bool
-        switch state {
-        case .installing, .opening: mutationPossible = true
-        default: mutationPossible = false
+        if let current = currentReceipt {
+            let closing = OperationReceipt.closing(saved: journal?.load(), current: current, placementStarted: placementStarted)
+            mutationPossible = closing.reachedApplications && closing.receipt.needsInspection
+        } else {
+            mutationPossible = placementStarted
         }
         let message: String
-        if mutationPossible {
+        if mutationPossible, error as? ApplicationInstallError == .restoreFailed {
+            message = error.localizedDescription
+        } else if mutationPossible {
             message = "Luna couldn’t confirm this operation. Refresh Installed Apps and inspect the operation record before making further changes."
         } else {
             message = domain == "Luna operation"

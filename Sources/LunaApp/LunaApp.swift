@@ -130,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
         if model.batchRunning || model.installation.placementStarted && model.installation.busy ||
-            model.movingToTrash || model.preparation.busy {
+            model.movingToTrash || model.repairingApps || model.preparation.busy {
             let alert = NSAlert()
             alert.messageText = "Luna is still working"
             alert.informativeText = "Wait for the current work to finish, or use Operation Manager to stop a cancellable operation."

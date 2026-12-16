@@ -6,6 +6,9 @@ welcome=false
 appearance=Light
 recovery=false
 update=false
+progress=false
+enrollment_failure=false
+install_result=""
 captures=false
 for argument in "$@"; do
     case "$argument" in
@@ -13,8 +16,13 @@ for argument in "$@"; do
         --dark) appearance=Dark ;;
         --recovery) recovery=true ;;
         --update) update=true ;;
+        --progress) progress=true ;;
+        --enrollment-failure) enrollment_failure=true ;;
+        --launch-problem) install_result=launchProblem ;;
+        --needs-icloud) install_result=needsICloud ;;
+        --needs-newer-macos) install_result=needsNewerMacOS ;;
         --captures) captures=true ;;
-        *) printf 'Usage: %s [--welcome] [--dark] [--recovery] [--update] [--captures]\n' "$0" >&2; exit 2 ;;
+        *) printf 'Usage: %s [--welcome] [--dark] [--recovery] [--update] [--progress] [--enrollment-failure] [--launch-problem] [--needs-icloud] [--needs-newer-macos] [--captures]\n' "$0" >&2; exit 2 ;;
     esac
 done
 swift build --configuration debug --arch arm64 --product Luna >&2
@@ -31,7 +39,15 @@ plist=/usr/libexec/PlistBuddy
 plutil -insert LunaFixtureWelcome -bool "$welcome" "$luna/Contents/Info.plist"
 plutil -insert LunaFixtureAppearance -string "$appearance" "$luna/Contents/Info.plist"
 plutil -insert LunaFixtureUpdate -bool "$update" "$luna/Contents/Info.plist"
+plutil -insert LunaFixtureProgress -bool "$progress" "$luna/Contents/Info.plist"
 plutil -insert LunaFixtureCaptures -bool "$captures" "$luna/Contents/Info.plist"
+if [[ -n "$install_result" ]]; then
+    plutil -insert LunaFixtureInstallResult -string "$install_result" "$luna/Contents/Info.plist"
+fi
+if [[ "$enrollment_failure" == true ]]; then
+    plutil -insert LunaFixtureEnrollment -string notEnrolled "$luna/Contents/Info.plist"
+    plutil -insert LunaFixtureAccount -string signedIn "$luna/Contents/Info.plist"
+fi
 iconset="$fixture/Luna.iconset"
 mkdir "$iconset"
 for size in 16 32 128 256 512; do

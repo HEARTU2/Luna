@@ -102,7 +102,7 @@ public final class ReleaseMonitor {
     /// For a Luna left open: once a day, retrying a failure no more than hourly.
     public func checkIfDue(now: Date = .now) {
         guard checksAutomatically,
-              CheckFrequency.daily.isDue(lastCheck: checkedAt),
+              CheckFrequency.daily.isDue(lastCheck: checkedAt, now: now),
               lastAttempt.map({ now.timeIntervalSince($0) > 3_600 }) ?? true else { return }
         check(.automatic)
     }

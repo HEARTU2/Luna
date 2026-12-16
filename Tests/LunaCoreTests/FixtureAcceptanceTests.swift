@@ -277,7 +277,7 @@ private func tool(_ path: String, _ arguments: [String]) throws -> Int32 {
     process.standardOutput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
     try process.run()
-    process.waitUntilExit()
+    process.waitForExit(limit: .seconds(120))
     guard process.terminationStatus == 0 else { throw CocoaError(.executableLoad) }
     return process.terminationStatus
 }

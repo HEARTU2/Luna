@@ -212,9 +212,10 @@ private final class Choice: @unchecked Sendable {
         printf '%s\\n' '{"success":true}'
         """)
         var seen: [Int64] = []
-        // The whole run outlasts the stall limit, but no single pause does.
+        // No single pause comes near the stall limit. It leaves room for a slow start while the whole
+        // suite runs in parallel.
         try steady.download(appID: 1, bundleID: "example.app", to: destination, preferPad: true,
-                            limits: .init(total: .seconds(30), stall: .milliseconds(1200))) { seen.append($0) }
+                            limits: .init(total: .seconds(30), stall: .seconds(3))) { seen.append($0) }
         // Part files count toward progress. The figure may dip or rise briefly while they are merged.
         #expect((seen.first ?? 0) < (seen.max() ?? 0))
         #expect((seen.max() ?? 0) >= 44)

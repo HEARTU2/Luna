@@ -49,7 +49,7 @@ public struct UnfairPlay: Sendable {
     }
 
     public static func install(into helpers: URL,
-                               progress: @escaping @Sendable (Int64) -> Void = { _ in }) async throws -> Self {
+                               progress: @escaping @Sendable (ByteProgress) -> Void = { _ in }) async throws -> Self {
         Self(executable: try await Helpers.install(.unfairplay, into: helpers, progress: progress))
     }
 

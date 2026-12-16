@@ -172,7 +172,7 @@ private func passwordStep(_ fake: FakeHelper) -> String {
     let fake = try FakeHelper("""
     printf 'enter password: '
     IFS= read -r secret
-    sleep 30
+    sleep 600
     """)
     defer { fake.remove() }
     let limits = AccountSignIn.Limits(preparation: .milliseconds(600))
@@ -181,7 +181,8 @@ private func passwordStep(_ fake: FakeHelper) -> String {
         try await fake.signIn(limits: limits).run(email: "person@example.invalid", password: password,
                                                   progress: { _ in }, code: { nil })
     }
-    #expect(ContinuousClock.now - started < .seconds(10))
+    // Well short of the helper's 10 minutes: Luna stopped it. A busy CI runner needed 19 seconds.
+    #expect(ContinuousClock.now - started < .seconds(120))
 }
 
 @Test func aHelperThatStopsSilentlyIsUnexpected() async throws {

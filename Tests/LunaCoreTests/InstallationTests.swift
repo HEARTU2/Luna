@@ -114,7 +114,7 @@ private let legacyLocal = extra(0x5855, payload: Data(repeating: 0, count: 12))
         zip.currentDirectoryURL = folder
         zip.arguments = ["-q", "-X", path.path] + members.map(\.name)
         try zip.run()
-        zip.waitUntilExit()
+        zip.waitForExit(limit: .seconds(120))
         try #require(zip.terminationStatus == 0)
         let archive = try IPAArchive(path)
         try #require(archive.entries.first(where: { $0.name == root + "/Control" })?.method == 8)

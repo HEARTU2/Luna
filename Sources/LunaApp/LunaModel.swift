@@ -163,6 +163,8 @@ final class LunaModel {
     @ObservationIgnored private var scheduleTask: Task<Void, Never>?
     @ObservationIgnored private var lastAttempt: Date?
     @ObservationIgnored private var waitingPackage: URL?
+    /// Whether the launch check of Luna's own tools has ended. A package opened before that waits.
+    @ObservationIgnored private var toolsChecked = false
     @ObservationIgnored private var receiptTask: Task<Void, Never>?
 
     /// A fixture folder confines the inventory, history and preparation to disposable test data.
@@ -219,6 +221,10 @@ final class LunaModel {
         guard scheduleTask == nil else { return }
         // A package opened at first launch keeps its sheet. The welcome appears on the next launch.
         if sheet == nil, waitingPackage == nil, !skipsWelcome, isFixture || !defaults.bool(forKey: Preference.welcome) { sheet = .welcome }
+        if isFixture, UIFixture.simulatesInstall, let app = UIFixture.listings(in: storefront).first {
+            installation.simulateInstall(app)
+            sheet = .installation
+        }
         NSApp.appearance = appearance.macAppearance
         let applicationRoot = isFixture
             ? Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Applications", isDirectory: true)
@@ -234,6 +240,7 @@ final class LunaModel {
             }.value
             self.recoveryConcerns = concerns
             self.recoveryReady = true
+            self.openWaitingPackage()
             if concerns.contains(where: { $0.receiptID.map { !self.reviewedRecovery.contains($0) } ?? true }) {
                 self.actionError = "Luna found recovery evidence that needs review. Open Operation Manager to inspect the records and copies."
             }
@@ -244,6 +251,10 @@ final class LunaModel {
         Task {
             await preparation.setUpIncludedTools()
             await preparation.refreshEnrollment()
+            toolsChecked = true
+            openWaitingPackage()
+            // The repair also waits for the tools, so give it its chance now.
+            if scanned { repairConvertedAppsOnce() }
         }
         scheduleTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -294,13 +305,94 @@ final class LunaModel {
             if sort == .storage { measureLibraryStorage() }
             incompleteInventory = !inventory.inaccessibleFolders.isEmpty
             scanned = true
-            if let package = waitingPackage {
-                waitingPackage = nil
-                openIPA([package])
-            }
+            openWaitingPackage()
             updateBadge()
             checkWhenOpenedOrIfDue()
+            repairConvertedAppsOnce()
+            if isFixture, let result = UIFixture.installResult, sheet == nil {
+                installation.showFixtureResult(result, app: apps.first { $0.name == "Field Atlas" } ?? apps.first)
+                sheet = .installation
+            }
         }
+    }
+
+    @ObservationIgnored private var repairedThisLaunch = false
+    /// A converted app is being replaced by its repaired copy; nothing else may change apps meanwhile.
+    private(set) var repairingApps = false
+    /// What the launch repair did, shown once the window is free.
+    private(set) var repairNotice: String?
+    var canPresentRepairNotice: Bool { repairNotice != nil && windowIsFree }
+
+    func presentRepairNotice() {
+        guard canPresentRepairNotice else { return }
+        actionError = repairNotice
+        repairNotice = nil
+    }
+
+    /// Apps converted by earlier Luna versions may miss Swift libraries a Mac has only as Catalyst
+    /// copies and close at launch. Checks each converted app once per launch and fixes it in place.
+    private func repairConvertedAppsOnce() {
+        guard !repairedThisLaunch, !isFixture, !managementBusy else { return }
+        let candidates = apps.filter { $0.layout == .flat && !$0.isProtected }
+        guard !candidates.isEmpty else { return }
+        repairedThisLaunch = true
+        Task {
+            let damaged = await Task.detached(priority: .utility) {
+                candidates.filter { CatalystLibraryRepair.needsRepair(app: $0.bundleURL) }
+            }.value
+            guard !damaged.isEmpty else { return }
+            guard !managementBusy else {
+                // Something else started meanwhile. Its closing refresh tries again.
+                repairedThisLaunch = false
+                return
+            }
+            repairingApps = true
+            await repair(damaged)
+            repairingApps = false
+            refreshInventory()
+        }
+    }
+
+    private func repair(_ damaged: [InstalledApp]) async {
+        var repaired: [String] = []
+        var failed: [String] = []
+        for app in damaged {
+            let result = await Task.detached(priority: .utility) { [scanner, registry] () -> Result<Bool, Error> in
+                func checkStillSafe() throws {
+                    guard !ProtectedApps.saved().contains(app.bundleID) else { throw IPAError.protectedApp }
+                    guard !InstallationFlow.isRunning(bundleID: app.bundleID), scanner.revalidate(app) else {
+                        throw ApplicationInstallError.targetRunning
+                    }
+                }
+                return Result {
+                    try checkStillSafe()
+                    let (_, backup) = try CatalystLibraryRepair.repairInPlace(app: app.bundleURL, beforeSwap: checkStillSafe)
+                    guard let backup else { return false }
+                    try? registry.transfer(from: backup, to: app.bundleURL, bundleID: app.bundleID)
+                    return true
+                }
+            }.value
+            switch result {
+            case .success(true):
+                repaired.append(app.name)
+                record(HistoryEntry(name: app.name, bundleID: app.bundleID, version: app.version, event: .repaired, source: .luna))
+            case .success(false): break
+            case .failure(ApplicationInstallError.targetRunning), .failure(IPAError.protectedApp):
+                break // Open, changed or protected now. The next launch checks it again.
+            case .failure: failed.append(app.name)
+            }
+        }
+        var lines: [String] = []
+        if !repaired.isEmpty {
+            let names = ListFormatter.localizedString(byJoining: repaired)
+            lines.append("Luna fixed \(names) so \(repaired.count == 1 ? "it opens" : "they open") on this Mac. "
+                + "\(repaired.count == 1 ? "It needed" : "They needed") libraries that macOS keeps for iPhone and iPad apps, or ones this Mac doesn’t have. "
+                + "The original \(repaired.count == 1 ? "copy is" : "copies are") kept in ~/Library/Application Support/Luna/Repair Backups.")
+        }
+        if !failed.isEmpty {
+            lines.append("Luna couldn’t repair \(ListFormatter.localizedString(byJoining: failed)); \(failed.count == 1 ? "it was" : "they were") left unchanged. Installing again from Luna applies the fix.")
+        }
+        if !lines.isEmpty { repairNotice = lines.joined(separator: "\n\n") }
     }
 
     /// The first library read after launch checks versions when that's turned on; later reads (after
@@ -410,7 +502,7 @@ final class LunaModel {
     // MARK: Installation
 
     var installationUnavailable: Bool {
-        isFixture || batchRunning || movingToTrash || preparation.cannotInstallHere
+        isFixture || batchRunning || movingToTrash || repairingApps || preparation.cannotInstallHere
     }
     /// Why Install and Update are greyed out on a Mac that can't install, for their help tags.
     var installationHelp: String {
@@ -418,7 +510,7 @@ final class LunaModel {
             ? "Create this Mac’s enrollment in Settings › Installation to install apps."
             : ""
     }
-    var managementBusy: Bool { installation.busy || batchRunning || movingToTrash || preparation.busy }
+    var managementBusy: Bool { installation.busy || batchRunning || movingToTrash || repairingApps || preparation.busy }
 
     private var operationsReady: Bool {
         !installationUnavailable && !preparation.busy && scanned && recoveryReady
@@ -426,7 +518,8 @@ final class LunaModel {
 
     private func canBeginInstallation() -> Bool {
         guard operationsReady else {
-            actionError = "Finish the current work before starting an installation."
+            actionError = preparation.cannotInstallHere ? installationHelp
+                : "Finish the current work before starting an installation."
             return false
         }
         return true
@@ -498,7 +591,7 @@ final class LunaModel {
             actionError = "Open one IPA at a time."
             return false
         }
-        if !scanned, !isFixture, waitingPackage == nil {
+        if !readyForPackages, !isFixture, waitingPackage == nil {
             waitingPackage = package
             return true
         }
@@ -509,6 +602,15 @@ final class LunaModel {
         sheet = .installation
         installation.importIPA(package)
         return true
+    }
+
+    private var readyForPackages: Bool { scanned && recoveryReady && toolsChecked }
+
+    /// Opens a package that arrived while Luna was still starting.
+    private func openWaitingPackage() {
+        guard readyForPackages, let package = waitingPackage else { return }
+        waitingPackage = nil
+        openIPA([package])
     }
 
     func chooseIPAFile() {
@@ -597,7 +699,7 @@ final class LunaModel {
         }
         let fresh = applicable.filter { !announced.contains($0.announcementKey) }
         guard !fresh.isEmpty,
-              await notifications.announce(.updates, body: "Open Luna to review \(fresh.count) newer app versions.") else { return }
+              await notifications.announce(.updates, body: "Open Luna to review \(fresh.count) newer app version\(fresh.count == 1 ? "" : "s").") else { return }
         defaults.set(Array(announced.union(fresh.map(\.announcementKey)).sorted().suffix(500)), forKey: Preference.announced)
     }
 

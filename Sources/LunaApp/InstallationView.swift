@@ -82,7 +82,6 @@ struct InstallationView: View {
             PreparationView(preparation: preparation, compact: true)
         case .downloading(let name):
             progress("Downloading \(name) from Apple…")
-            if flow.downloadedBytes > 0 { downloadProgress }
         case .reading:
             progress("Checking the archive, identity and code…")
         case .decrypting:
@@ -108,6 +107,9 @@ struct InstallationView: View {
                 dismiss()
             }
             .buttonStyle(.borderedProminent)
+            if let problem = flow.launchProblem {
+                LaunchProblemView(problem: problem)
+            }
         case .appStore:
             if flow.appStoreFinished {
                 Label("Installed. Open it from Applications.", systemImage: "checkmark.circle.fill")
@@ -137,19 +139,39 @@ struct InstallationView: View {
     }
 
     private func progress(_ text: String) -> some View {
-        HStack(spacing: 10) {
-            ProgressView().controlSize(.small)
-            Text(text)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var downloadProgress: some View {
-        let received = ByteCountFormatter.string(fromByteCount: flow.downloadedBytes, countStyle: .file)
-        return Text("\(received) received").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+        OperationProgress(label: text, fraction: flow.progressFraction, detail: flow.transferDetail,
+                          since: flow.stageStarted)
     }
 
     private var existingCopy: InstalledApp? {
         flow.selected.flatMap { installedCopy($0.bundleID) }
+    }
+}
+
+/// Shown when an app Luna just opened closed again, with the crash report's own reason.
+struct LaunchProblemView: View {
+    let problem: LaunchProblem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(problem.title, systemImage: "exclamationmark.triangle.fill")
+                .font(.headline).foregroundStyle(.orange)
+            Text(problem.explanation)
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+            DisclosureGroup("Details") {
+                Text(problem.details)
+                    .font(.caption.monospaced()).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                Button("Show Crash Report") { NSWorkspace.shared.activateFileViewerSelecting([problem.report]) }
+                Button("Copy Details") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(problem.title + "\n\n" + problem.details, forType: .string)
+                }
+            }
+        }
+        .padding(12)
+        .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
     }
 }

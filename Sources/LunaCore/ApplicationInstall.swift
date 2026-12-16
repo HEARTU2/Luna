@@ -69,8 +69,9 @@ public enum ApplicationInstall {
         }
         var text = String(String.UnicodeScalarView(filtered)).trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasPrefix(".") { text.removeFirst() }
-        let bytes = text.utf8.prefix(120)
-        text = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespaces)
+        // Whole characters only: cutting inside one would leave a replacement mark in the file name.
+        while text.utf8.count > 120 { text.removeLast() }
+        text = text.trimmingCharacters(in: .whitespaces)
         return text.isEmpty ? "App" : text
     }
 
@@ -120,8 +121,19 @@ public enum ApplicationInstall {
         receipt?.backup = target == nil ? nil : previous.path
         if let journal, let receipt { try journal.save(receipt) }
 
+        var hadPrevious = false
+        var placed = false
         defer {
             try? manager.removeItem(at: staged)
+            // Nothing was moved, so the Applications folder is as it was. Say so: an operation left
+            // "in progress" here would otherwise look interrupted and block the app until inspected.
+            if !placed, !hadPrevious, !manager.fileExists(atPath: previous.path) {
+                receipt?.stage = OperationReceipt.stoppedStage
+                receipt?.outcome = "failed"
+                receipt?.recovery = "not needed"
+                receipt?.backup = nil
+                if let journal, let receipt { try? journal.save(receipt) }
+            }
         }
         do {
             try manager.copyItem(at: app, to: staged)
@@ -133,7 +145,6 @@ public enum ApplicationInstall {
         if let journal, let receipt { try journal.save(receipt) }
         try beforePlacement()
 
-        var hadPrevious = false
         var current = stat()
         /// Puts the displaced copy back after a failed placement and records what actually happened.
         func restorePrevious() throws {
@@ -143,7 +154,7 @@ public enum ApplicationInstall {
                 lstat(final.path, &returned) == 0 && returned.st_dev == current.st_dev &&
                 returned.st_ino == current.st_ino
             receipt?.outcome = restored ? "failed" : "recovery required"
-            receipt?.stage = restored ? "previous copy restored" : "restore failed"
+            receipt?.stage = restored ? OperationReceipt.restoredStage : "restore failed"
             receipt?.recovery = restored ? "previous copy restored" : "previous copy retained"
             if restored { receipt?.backup = nil }
             // The journal may be the thing that failed. The files are what matter.
@@ -168,6 +179,7 @@ public enum ApplicationInstall {
         }
         do {
             try manager.moveItem(at: staged, to: final)
+            placed = true
         } catch {
             try restorePrevious()
             throw ApplicationInstallError.copyFailed

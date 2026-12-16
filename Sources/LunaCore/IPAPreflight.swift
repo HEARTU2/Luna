@@ -18,6 +18,8 @@ public struct IPAPreflight: Sendable {
     /// The App Store's version for this download (`bundleShortVersionString` in iTunesMetadata.plist).
     /// Apps may number their own build differently, so updates compare this with the catalog instead.
     public internal(set) var storeVersion: String? = nil
+    /// The app's own `MinimumOSVersion` (iOS).
+    public internal(set) var minimumOS: String? = nil
 
     public static func inspect(_ url: URL, expectedBundleID: String? = nil) throws -> Self {
         try inspect(url, expectedBundleID: expectedBundleID, scratchDirectory: FileManager.default.temporaryDirectory)
@@ -125,12 +127,14 @@ public struct IPAPreflight: Sendable {
             .flatMap { $0["bundleShortVersionString"] as? String }
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .flatMap { !$0.isEmpty && $0.utf8.count <= 64 ? $0 : nil }
-        return Self(bundleID: id, version: version, build: build,
+        var report = Self(bundleID: id, version: version, build: build,
                     bundleName: String(root.dropFirst("Payload/".count)),
                     displayName: (main["CFBundleDisplayName"] as? String) ?? (main["CFBundleName"] as? String),
                     executableName: mainExecutable, executableSize: mainEntry.size,
                     executableDigest: mainDigest, encrypted: encrypted,
                     memberCount: archive.entries.count, executableCount: count, storeVersion: storeVersion)
+        report.minimumOS = (main["MinimumOSVersion"] as? String).flatMap { $0.utf8.count <= 16 ? $0 : nil }
+        return report
     }
 
     private static let bundleKinds: [String: Set<Int32>] = [

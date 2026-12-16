@@ -3,7 +3,7 @@ import SwiftUI
 
 enum UIFixture {
     /// Preview-only starting points for setup screenshots: `LunaFixtureWelcomeStep` (0–3),
-    /// `LunaFixtureAccount` ("signedIn") and `LunaFixtureEnrollment` ("ready" or "creating").
+    /// `LunaFixtureAccount` ("signedIn") and `LunaFixtureEnrollment` ("ready", "creating" or "notEnrolled").
     static var welcomeStep: Int {
         min(max(Bundle.main.object(forInfoDictionaryKey: "LunaFixtureWelcomeStep") as? Int ?? 0, 0), 3)
     }
@@ -13,6 +13,42 @@ enum UIFixture {
     static var enrollmentState: String? {
         Bundle.main.object(forInfoDictionaryKey: "LunaFixtureEnrollment") as? String
     }
+
+    /// `LunaFixtureProgress`: the preview plays a simulated install so progress can be seen and
+    /// captured. Nothing is downloaded or installed.
+    static var simulatesInstall: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "LunaFixtureProgress") as? Bool == true
+    }
+
+    /// `LunaFixtureInstallResult`: "launchProblem" shows the installed sheet for an app that closed at
+    /// launch; "needsICloud" shows one that needs iCloud; "needsNewerMacOS" shows the macOS version message. Nothing is installed.
+    static var installResult: String? {
+        Bundle.main.object(forInfoDictionaryKey: "LunaFixtureInstallResult") as? String
+    }
+
+    /// A sample crash explanation, shaped like the report for an app missing CoreNFC's Swift library.
+    static let launchProblem = LaunchProblem(
+        kind: .missingLibrary("libswiftCoreNFC.dylib"),
+        details: """
+        DYLD Library missing
+        Library not loaded: @rpath/libswiftCoreNFC.dylib
+        Referenced from: /Applications/Field Atlas.app/Frameworks/AtlasNFC.framework/AtlasNFC
+        """,
+        report: URL(fileURLWithPath: "/tmp/Field Atlas-2026-12-12-120000.ips"))
+
+    /// A sample crash explanation, shaped like the report for an app CloudKit stopped.
+    static let iCloudProblem = LaunchProblem(
+        kind: .needsICloud,
+        details: """
+        SIGNAL Trace/BPT trap: 5
+
+        Crashing thread:
+          CloudKit
+          Field Atlas
+
+        macOS logged that the app has no iCloud permission (com.apple.developer.icloud-services).
+        """,
+        report: URL(fileURLWithPath: "/tmp/Field Atlas-2026-12-12-120000.ips"))
 
     static func listings(in region: Storefront) -> [StoreApp] {
         [
@@ -27,8 +63,11 @@ enum UIFixture {
 
     /// A sample release, so the update alert can be previewed without a network or a token.
     static let releaseTransport: ReleaseTransport = { request in
+        // Always one minor version ahead of this build, so the preview has an update to show.
+        let current = appVersion.name.split(separator: ".").compactMap { Int($0.prefix { $0.isNumber }) }
+        let tag = "v\(current.first ?? 1).\((current.count > 1 ? current[1] : 0) + 1).0"
         let body = """
-        [{"tag_name":"v1.2.0","draft":false,"prerelease":false,"published_at":"2027-01-15T12:00:00Z",
+        [{"tag_name":"\(tag)","draft":false,"prerelease":false,"published_at":"2027-01-15T12:00:00Z",
           "body":"## Sample release notes\\n\\n- Faster search with **keyboard** navigation\\n- Clearer progress while an app is prepared\\n- Fixes for narrow windows\\n\\n<!-- install -->\\nInstall steps"}]
         """
         guard let url = request.url,

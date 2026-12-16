@@ -24,6 +24,11 @@ public struct OperationReceipt: Codable, Sendable {
     public var source: HistoryEntry.Source?
     public var explanation: String?
 
+    /// The operation ended before anything in an Applications folder moved.
+    static let stoppedStage = "stopped before installation"
+    /// Placement failed and the previous copy was moved back and identified.
+    static let restoredStage = "previous copy restored"
+
     /// Luna records the destination before it first writes to an Applications folder. An unfinished
     /// operation without one stopped while it was still working on temporary files.
     public var interruptedBeforePlacement: Bool {
@@ -40,15 +45,15 @@ public struct OperationReceipt: Codable, Sendable {
             receipt.stage = "record unreadable"
             receipt.outcome = "recovery required"
         }
-        return (receipt, saved == nil || receipt.destination != nil)
+        return (receipt, saved == nil || (receipt.destination != nil && receipt.stage != stoppedStage))
     }
 
     public var needsInspection: Bool {
         if interruptedBeforePlacement { return false }
         return switch (stage, outcome) {
         case ("confirmed", "installation confirmed"), ("confirmed", "replacement confirmed"),
-             ("stopped before installation", "cancelled"), ("stopped before installation", "failed"),
-             ("stopped before installation", "setup required"), ("App Store handoff", "finish in App Store"):
+             (Self.stoppedStage, "cancelled"), (Self.stoppedStage, "failed"), (Self.stoppedStage, "setup required"),
+             (Self.restoredStage, "failed"), ("App Store handoff", "finish in App Store"):
             false
         default:
             true
@@ -214,6 +219,13 @@ public enum OperationReconciliation {
                 if !recordedBackups.contains(url.standardizedFileURL.path) {
                     concerns.append(.init(message: "Unmatched recovery artifact: \(url.path). Leave it in place until inspected.", url: url))
                 }
+            }
+            // A repair that was cut short between its two moves: the original is in the backup folder and
+            // the repaired copy still has its temporary name. With the app in place the copy is only a leftover.
+            for url in entries {
+                guard let name = CatalystLibraryRepair.repairedName(url.lastPathComponent),
+                      !manager.fileExists(atPath: folder.appendingPathComponent(name).path) else { continue }
+                concerns.append(.init(message: "A repair of \(name) was interrupted. The original is in \(CatalystLibraryRepair.backupFolder.path) and the repaired copy is \(url.path). Move one of them back to \(folder.path) as \(name).", url: url))
             }
         }
         return concerns.sorted { $0.message < $1.message }
