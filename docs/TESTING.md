@@ -28,9 +28,9 @@ Opt-in cases are skipped unless enabled:
 | `LUNA_LIVE_UPDATE_APP=<copy of Luna.app>` (optional `LUNA_LIVE_UPDATE_TAG`) | Downloads, verifies and installs a published Luna release over a copy in a temporary folder. Needs the network. |
 | `LUNA_LIVE_ENROLLMENT=1` | Runs the real administrator export into a temporary folder. Asks for an administrator password. |
 
-Luna 1.2.0 has 197 tests. GitHub Actions runs the offline suite, a build and a fixture check on arm64
-macOS 15 for each pull request and release tag; see the
-[workflow runs](https://github.com/HEARTU2/Luna/actions).
+Luna 1.2.0 has 197 tests with Swift 6.2 or later, and 196 with the older Swift on GitHub's runner.
+GitHub Actions runs the offline suite, a build and a fixture check on arm64 macOS 15 for each pull
+request and release tag; see the [workflow runs](https://github.com/HEARTU2/Luna/actions).
 
 ## The interface preview
 
