@@ -21,7 +21,7 @@ enum UIFixture {
     }
 
     /// `LunaFixtureInstallResult`: "launchProblem" shows the installed sheet for an app that closed at
-    /// launch; "needsNewerMacOS" shows the macOS version message. Nothing is installed.
+    /// launch; "needsICloud" shows one that needs iCloud; "needsNewerMacOS" shows the macOS version message. Nothing is installed.
     static var installResult: String? {
         Bundle.main.object(forInfoDictionaryKey: "LunaFixtureInstallResult") as? String
     }
@@ -33,6 +33,20 @@ enum UIFixture {
         DYLD Library missing
         Library not loaded: @rpath/libswiftCoreNFC.dylib
         Referenced from: /Applications/Field Atlas.app/Frameworks/AtlasNFC.framework/AtlasNFC
+        """,
+        report: URL(fileURLWithPath: "/tmp/Field Atlas-2026-12-12-120000.ips"))
+
+    /// A sample crash explanation, shaped like the report for an app CloudKit stopped.
+    static let iCloudProblem = LaunchProblem(
+        kind: .needsICloud,
+        details: """
+        SIGNAL Trace/BPT trap: 5
+
+        Crashing thread:
+          CloudKit
+          Field Atlas
+
+        macOS logged that the app has no iCloud permission (com.apple.developer.icloud-services).
         """,
         report: URL(fileURLWithPath: "/tmp/Field Atlas-2026-12-12-120000.ips"))
 
@@ -49,8 +63,11 @@ enum UIFixture {
 
     /// A sample release, so the update alert can be previewed without a network or a token.
     static let releaseTransport: ReleaseTransport = { request in
+        // Always one minor version ahead of this build, so the preview has an update to show.
+        let current = appVersion.name.split(separator: ".").compactMap { Int($0.prefix { $0.isNumber }) }
+        let tag = "v\(current.first ?? 1).\((current.count > 1 ? current[1] : 0) + 1).0"
         let body = """
-        [{"tag_name":"v1.2.0","draft":false,"prerelease":false,"published_at":"2027-01-15T12:00:00Z",
+        [{"tag_name":"\(tag)","draft":false,"prerelease":false,"published_at":"2027-01-15T12:00:00Z",
           "body":"## Sample release notes\\n\\n- Faster search with **keyboard** navigation\\n- Clearer progress while an app is prepared\\n- Fixes for narrow windows\\n\\n<!-- install -->\\nInstall steps"}]
         """
         guard let url = request.url,

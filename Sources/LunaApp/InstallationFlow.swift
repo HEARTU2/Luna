@@ -194,10 +194,10 @@ final class InstallationFlow {
         reset()
         selected = UIFixture.listings(in: .us).first
         switch kind {
-        case "launchProblem":
+        case "launchProblem", "needsICloud":
             guard let app else { return }
             state = .installed(app)
-            launchProblem = UIFixture.launchProblem
+            launchProblem = kind == "needsICloud" ? UIFixture.iCloudProblem : UIFixture.launchProblem
         case "needsNewerMacOS":
             let error = MacCompatibilityError.needsNewerMacOS(app: "Field Atlas", minimumIOS: "26.0",
                                                               required: 26, current: 15)
@@ -392,17 +392,17 @@ final class InstallationFlow {
             return
         }
         appStoreApp = app
-        openInStore(app)
-        state = .appStore
+        if openInStore(app) { state = .appStore }
     }
 
-    private func openInStore(_ app: StoreApp) {
+    private func openInStore(_ app: StoreApp) -> Bool {
         guard let store = storeReceiver ?? workspace.urlForApplication(withBundleIdentifier: "com.apple.AppStore") else {
             state = .message(Failure(message: "The App Store application couldn’t be found.",
                                      canRetry: false, storeURL: app.storeURL, retry: nil))
-            return
+            return false
         }
         workspace.open([app.storeURL], withApplicationAt: store, configuration: NSWorkspace.OpenConfiguration())
+        return true
     }
 
     /// The native Mac fallback finishes in the App Store, so Luna looks for the app afterwards.
@@ -410,12 +410,13 @@ final class InstallationFlow {
         guard let app = appStoreApp, !appStoreFinished else { return }
         if workspace.urlForApplication(withBundleIdentifier: app.bundleID) != nil {
             appStoreFinished = true
-            appStoreApp = app
+            // A check that found nothing yet replaced this screen with its message.
+            state = .appStore
             record(HistoryEntry(name: app.name, bundleID: app.bundleID, version: nil,
                                 event: .installed, source: .appStore))
         } else {
             state = .message(Failure(message: "Luna doesn’t see \(app.name) in Applications yet. Finish in the App Store, then check again.",
-                                     canRetry: false, storeURL: app.storeURL,
+                                     canRetry: true, storeURL: app.storeURL,
                                      retry: { [weak self] in self?.checkAppStore() }))
         }
     }
@@ -708,8 +709,12 @@ final class InstallationFlow {
     }
 
     private func run(_ body: @escaping @MainActor () async throws -> Void) {
+        // A long download or preparation shouldn't be stopped by the Mac going to sleep on its own.
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated,
+                                                             reason: "Installing an app with Luna")
         operation = Task {
             defer {
+                ProcessInfo.processInfo.endActivity(activity)
                 finishReceipt()
                 operation = nil
                 inventoryChanged()
@@ -752,6 +757,9 @@ final class InstallationFlow {
         if closing.reachedApplications {
             if receipt.needsInspection {
                 receipt.explanation = "Inspect the installed copy and any retained backup before making changes."
+            } else if case .message(let failure) = state {
+                // The previous copy was put back.
+                receipt.explanation = failure.message
             }
         } else {
             receipt.stage = "stopped before installation"
@@ -780,19 +788,26 @@ final class InstallationFlow {
 
     private func fail(_ error: Error) {
         let domain = switch error {
-        case is IPAError: "Package validation"
+        case is IPAError, is MachOInspectionError: "Package validation"
         case is AcquisitionError: "App Store acquisition"
-        case is UnfairPlayError, is HelperError: "Preparation"
+        case is UnfairPlayError, is HelperError, is CatalystLibraryRepairError, is PreparationError: "Preparation"
         case is ApplicationInstallError: "Installation"
+        case is MacCompatibilityError: "macOS compatibility"
         default: "Luna operation"
         }
+        // Only what the record shows was moved counts. Stopping before that, or putting the previous
+        // copy back, leaves the Applications folder as it was, and the specific reason is what helps.
         let mutationPossible: Bool
-        switch state {
-        case .installing, .opening: mutationPossible = true
-        default: mutationPossible = false
+        if let current = currentReceipt {
+            let closing = OperationReceipt.closing(saved: journal?.load(), current: current, placementStarted: placementStarted)
+            mutationPossible = closing.reachedApplications && closing.receipt.needsInspection
+        } else {
+            mutationPossible = placementStarted
         }
         let message: String
-        if mutationPossible {
+        if mutationPossible, error as? ApplicationInstallError == .restoreFailed {
+            message = error.localizedDescription
+        } else if mutationPossible {
             message = "Luna couldn’t confirm this operation. Refresh Installed Apps and inspect the operation record before making further changes."
         } else {
             message = domain == "Luna operation"

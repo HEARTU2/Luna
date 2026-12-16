@@ -33,6 +33,10 @@ checksums. Preserve each component's license. A documentation-only update needs 
    dist/release/Luna-<version>.dmg` and upload `Luna-<version>.dmg.sig` with the release. The signing
    key stays in `~/.luna-release` on the release Mac.
 
+   Copy the previous `docs/releases/<version>-sbom.json`, set the version and build, and replace the
+   SHA-256 of the Luna executable and the disk image with those of the final files. Any change to
+   Luna's code after this means building, signing and updating the manifest again.
+
    Use `--no-layout` if no Finder session is available for package creation. The script writes the
    DMG and checksum to `dist/release/`, reopens the image, and checks the app signature,
    executable, build number, and helper pins.
@@ -50,8 +54,17 @@ checksums. Preserve each component's license. A documentation-only update needs 
 
 ## Publish and verify
 
-With release approval, tag the approved commit and upload the verified DMG and checksum
-alongside the approved notes and any required accompanying material. Download the uploaded
+With release approval, tag the approved commit and create `Luna-<version>-source.tar.gz` from that tag
+with `git archive`. Publish these files with the approved notes:
+
+| File | Why |
+| --- | --- |
+| `Luna-<version>.dmg` and `.dmg.sha256` | The app, and its checksum for people who download it. |
+| `Luna-<version>.dmg.sig` | Without it, **Install and Relaunch** refuses the update. |
+| `Luna-<version>-source.tar.gz` and `.sha256` | Luna's corresponding source. |
+| `Luna-<version>-helper-source.zip` and `.sha256` | The module sources the third-party notices cite. |
+
+Download the uploaded
 assets and compare their SHA-256 values with the local verified copies. Check the release version
 and repository visibility. Record any in-app release check and clean-host results separately
 from hosted CI. Keep release assets and corresponding source evidence available.

@@ -34,7 +34,8 @@ public struct LocalStore<Value: Codable>: Sendable {
     }
 }
 
-public struct HistoryEntry: Codable, Equatable, Identifiable, Sendable {    public enum Event: String, Codable, Sendable {
+public struct HistoryEntry: Codable, Equatable, Identifiable, Sendable {
+    public enum Event: String, Codable, Sendable {
         case sentToInstaller, installed, updated, unconfirmed, blocked, movedToTrash, repaired
 
         public var title: String {
@@ -206,6 +207,24 @@ public struct InstallRegistry: Sendable {
             return record
         }
         if updated != saved { try store.save(updated) }
+    }
+
+    /// Gives a repaired copy the record of the original it replaced, so the app keeps its install date,
+    /// source and App Store version. The repaired bundle is a new file and wouldn't match otherwise.
+    public func transfer(from original: URL, to replacement: URL, bundleID: String) throws {
+        guard let identity = BundleIdentity(replacement) else { throw CocoaError(.fileReadNoSuchFile) }
+        let path = replacement.standardizedFileURL.path
+        let previous = BundleIdentity(original)
+        var all = records()
+        func isSameApp(_ record: Record) -> Bool { record.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame }
+        // A backup on another disk is a copy with its own identity, so the newest record for the path decides.
+        guard let index = all.lastIndex(where: { isSameApp($0) && $0.identity != nil && $0.identity == previous })
+            ?? all.indices.filter({ isSameApp(all[$0]) && all[$0].path == path }).max(by: { all[$0].date < all[$1].date })
+        else { return }
+        let record = all[index]
+        all[index] = Record(path: path, bundleID: record.bundleID, date: record.date, identity: identity,
+                            fromAppStore: record.fromAppStore, storeVersion: record.storeVersion)
+        try store.save(all)
     }
 
     public func remove(path: URL) throws {

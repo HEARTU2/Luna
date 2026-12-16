@@ -11,6 +11,14 @@ import Testing
     #expect(link.storefront == Storefront("gb"))
     let legacy = try CatalogQuery("https://itunes.apple.com/app/id582007913", storefront: Storefront("ca")!)
     #expect(legacy.storefront == Storefront("ca"))
+    let bare = try CatalogQuery("apps.apple.com/gb/app/a-name/id389801252")
+    #expect(bare.match == .appID(389801252))
+    #expect(bare.storefront == Storefront("gb"))
+}
+
+@Test(arguments: ["Call of Duty: Mobile", "24/7 Fitness", "AC/DC", "Re:Zero", "@Voice Aloud", "Tic Tac Toe: 2/3 Player"])
+func catalogAcceptsNamesWithPunctuation(_ name: String) throws {
+    #expect(try CatalogQuery(name).match == .name(name))
 }
 
 @Test(arguments: [
@@ -22,6 +30,7 @@ import Testing
     "https://apps.apple.com/us/app/id+1", "https://apps.apple.com/us/app/id999999999999999999999",
     "https://apps.apple.com/us/app/id1/extra", "https://apps.apple.com/gb//app/id1",
     "https://apps.apple.com/invalid/app/id1", "https://apps.apple.com/zz/app/id1",
+    "apps.apple.com@evil.example/app/id1", "apps.apple.com.example/us/app/id1", "apps.apple.com/us/mac-app/id1",
     "https://%61pps.apple.com/app/id1", "https://apps.apple.com/app/id%31",
 ])
 func catalogRejectsInvalidInput(_ input: String) {

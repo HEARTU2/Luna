@@ -89,6 +89,9 @@ struct LunaUpdateView: View {
                 installing = Installing(label: "Relaunching…", fraction: 1)
                 try LunaUpdater.relaunch(installed)
                 NSApp.terminate(nil)
+                // Still here: something refused to quit. The new copy is in place and opens after this one ends.
+                installing = nil
+                failure = "Luna \(versionName(tag)) is installed. Quit Luna when its current work is done, and the new version opens."
             } catch is CancellationError {
                 installing = nil
             } catch {
@@ -151,6 +154,7 @@ struct LunaUpdateView: View {
                 dismiss()
             }
             .buttonStyle(.link)
+            .disabled(installing != nil)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(24)

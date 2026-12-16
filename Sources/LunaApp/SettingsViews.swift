@@ -190,7 +190,7 @@ private struct AdvancedSettings: View {
                 .disabled(model.preparation.busy || model.isFixture || model.installation.busy)
             Button("Clear Preparation Models…", role: .destructive) { confirmClear = true }
                 .disabled(model.preparation.busy || model.preparation.modelCount == 0 || model.installation.busy)
-            Text("Clearing models may require preparation the next time you install an app. Preparation needs the saved enrollment, which this build can’t recreate.")
+            Text("Clearing models may require preparation the next time you install an app. Preparation uses the enrollment saved on this Mac, which stays in place.")
                 .foregroundStyle(.secondary)
             if let error = model.preparation.error { Text(error).textSelection(.enabled) }
         }

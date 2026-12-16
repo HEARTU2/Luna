@@ -106,9 +106,12 @@ public enum LunaUpdater {
         let file: URL
         let response: URLResponse
         do {
-            (file, response) = try await session.download(from: url, delegate: Progress(progress))
+            (file, response) = try await FileDownload.run(URLRequest(url: url), session: session, limit: limit,
+                                                          progress: progress)
         } catch is CancellationError {
             throw CancellationError()
+        } catch FileDownload.Failure.tooLarge {
+            throw LunaUpdateError.tooLarge
         } catch {
             throw LunaUpdateError.download
         }
@@ -125,17 +128,6 @@ public enum LunaUpdater {
             throw LunaUpdateError.download
         }
         progress(ByteProgress(received: size, expected: size))
-    }
-
-    private final class Progress: NSObject, URLSessionDownloadDelegate {
-        let report: @Sendable (ByteProgress) -> Void
-        init(_ report: @escaping @Sendable (ByteProgress) -> Void) { self.report = report }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-            if totalBytesWritten > LunaUpdater.sizeLimit { downloadTask.cancel() }
-            report(ByteProgress(written: totalBytesWritten, expectedToWrite: totalBytesExpectedToWrite))
-        }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
     }
 
     // MARK: Disk image

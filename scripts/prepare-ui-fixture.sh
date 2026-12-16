@@ -19,9 +19,10 @@ for argument in "$@"; do
         --progress) progress=true ;;
         --enrollment-failure) enrollment_failure=true ;;
         --launch-problem) install_result=launchProblem ;;
+        --needs-icloud) install_result=needsICloud ;;
         --needs-newer-macos) install_result=needsNewerMacOS ;;
         --captures) captures=true ;;
-        *) printf 'Usage: %s [--welcome] [--dark] [--recovery] [--update] [--progress] [--enrollment-failure] [--launch-problem] [--needs-newer-macos] [--captures]\n' "$0" >&2; exit 2 ;;
+        *) printf 'Usage: %s [--welcome] [--dark] [--recovery] [--update] [--progress] [--enrollment-failure] [--launch-problem] [--needs-icloud] [--needs-newer-macos] [--captures]\n' "$0" >&2; exit 2 ;;
     esac
 done
 swift build --configuration debug --arch arm64 --product Luna >&2

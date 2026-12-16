@@ -17,9 +17,7 @@ Protection or any other protection, and Luna doesn't ask you to.
 
 ## Download from GitHub
 
-Sign in to GitHub in your browser if the release requires access.
-
-1. Open the repository's **Releases** page and choose the newest release.
+1. Open Luna's [Releases](https://github.com/HEARTU2/Luna/releases) page and choose the newest release.
 2. Under **Assets**, download `Luna-<version>.dmg` and `Luna-<version>.dmg.sha256`.
 3. Open Terminal, go to the folder that holds both files and run:
 
@@ -110,8 +108,17 @@ Luna then saves the snapshot as a 0600 file in its 0700 preparation folder. It n
 If a snapshot exists but is unusable, Luna keeps it beside the new one as
 `enrollment.snapshot.unusable`.
 
-Before the export, macOS must have enrolled this Mac with the App Store. That happens the first time an **iPhone or iPad app** from the Mac App Store is installed and opened; a regular Mac app doesn't count. Luna checks for one and, if none is installed, shows a step-by-step guide with a link to a small free app. If the export still fails, Luna shows the cause, what to try, and an **Export Log…** button. The log is also saved to `~/Library/Logs/Luna/Enrollment.log`.
+Before the export, macOS must have enrolled this Mac with the App Store. That happens the first time
+an **iPhone or iPad app** from the Mac App Store is installed and opened; a regular Mac app doesn't
+count. Luna checks for one and, if none is installed, shows a step-by-step guide with a link to a small
+free app. If the export still fails, Luna shows the cause, what to try, and an **Export Log…** button.
+The log is also saved to `~/Library/Logs/Luna/Enrollment.log`.
+
 ![An enrollment failure with steps](screenshots/enrollment-failure.png)
+
+When everything is ready, **Settings › Installation** shows three green marks:
+
+![Installation settings with everything ready](screenshots/settings-installation.png)
 
 Until an enrollment exists, Luna can search the App Store, manage installed apps and check for
 updates, but Install and Update stay greyed out.
@@ -122,14 +129,20 @@ new enrollment, but saved models are rebuilt one app at a time.
 
 ## Update Luna
 
-Luna tells you when a newer version exists. See [Updating Luna](UPDATING.md). To update, quit Luna,
-open the new disk image, drag Luna to Applications and choose **Replace**, then approve the new copy
-once as described above. Your settings, installed apps and preparation files stay where they are.
+Luna tells you when a newer version exists. Choose **Install and Relaunch** and it downloads, verifies
+and installs the update, then reopens. See [Updating Luna](UPDATING.md).
+
+To update by hand, or from a version before 1.1.2, quit Luna, open the new disk image, drag Luna to
+Applications and choose **Replace**, then approve the new copy once as described above.
+
+Either way, your settings, installed apps and preparation files stay where they are. The first time
+Luna 1.2.0 opens, it also checks the apps earlier versions installed and repairs any that can't open.
 
 ## Remove Luna
 
 1. Quit Luna and drag it from Applications to the Trash.
 2. To remove its data as well, delete `~/Library/Application Support/Luna`. **That folder includes
-   the saved enrollment.** On a Mac where Luna can't create a new one, deleting it ends installing
-   apps there for good. Apps Luna installed stay in Applications; remove them like any other app.
-3. Delete the update token, if you saved one, in **Keychain Access** by searching for `Luna update token`.
+   the saved enrollment**, the originals of repaired apps and earlier copies of Luna. Installing apps
+   again later needs a new enrollment. Apps Luna installed stay in Applications; remove them like any other app.
+3. Delete the folder `~/Library/Logs/Luna` if it exists.
+4. Delete the update token, if you saved one, in **Keychain Access** by searching for `Luna update token`.

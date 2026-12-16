@@ -220,7 +220,8 @@ public struct AppleAcquisition: Sendable {
             try? reader.close()
         }
 
-        let started = ContinuousClock.now
+        // Time asleep doesn't count as a stalled download.
+        let started = SuspendingClock.now
         let deadline = started.advanced(by: limits.total)
         var lastActivity = started
         var nextMeasure = started
@@ -230,7 +231,7 @@ public struct AppleAcquisition: Sendable {
         var reported: Int64 = 0
         while true {
             try Task.checkCancellation()
-            let now = ContinuousClock.now
+            let now = SuspendingClock.now
             guard now < deadline, limits.stall.map({ now < lastActivity.advanced(by: $0) }) ?? true else {
                 throw AcquisitionError.timeout
             }

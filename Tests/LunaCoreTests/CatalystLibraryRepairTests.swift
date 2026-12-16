@@ -12,7 +12,7 @@ private struct CatalystApp {
     static var compilerAvailable: Bool { FileManager.default.isExecutableFile(atPath: "/usr/bin/clang") }
 
     init(headerPad: Bool = true, swiftOverlay: Bool = true, missingFramework: Bool = false,
-         olderBindFormat: Bool = false) throws {
+         olderBindFormat: Bool = false, alreadyWeak: Bool = false) throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         app = folder.appendingPathComponent("Probe.app", isDirectory: true)
         let frameworks = app.appendingPathComponent("Frameworks", isDirectory: true)
@@ -30,7 +30,7 @@ private struct CatalystApp {
                         "-o", "libswiftCoreNFC.dylib"], in: folder)
         try Self.clang(["-target", target, "-dynamiclib", "fw.c", "-L."]
                        + (swiftOverlay ? ["-Wl,-needed-lswiftCoreNFC"] : [])
-                       + (missingFramework ? ["libgone.dylib"] : [])
+                       + (missingFramework ? (alreadyWeak ? ["-Wl,-weak_library,libgone.dylib"] : ["libgone.dylib"]) : [])
                        + (olderBindFormat ? ["-Wl,-no_fixup_chains"] : [])
                        + ["-Wl,-rpath,/usr/lib/swift", "-install_name", "@rpath/libFourthlineNFC.dylib",
                           "-o", "Probe.app/Frameworks/libFourthlineNFC.dylib"], in: folder)
@@ -52,6 +52,39 @@ private struct CatalystApp {
                                            app.appendingPathComponent("Frameworks/libFourthlineNFC.dylib").path])
         try Self.run("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none",
                                            "--entitlements", entitlements.path, app.path])
+    }
+
+    /// Adds an app extension whose own framework needs a system framework this Mac doesn't have.
+    func addExtensionWithMissingFramework() throws {
+        let plugin = app.appendingPathComponent("PlugIns/Ext.appex", isDirectory: true)
+        let framework = plugin.appendingPathComponent("Frameworks/Inner.framework", isDirectory: true)
+        try FileManager.default.createDirectory(at: framework, withIntermediateDirectories: true)
+        let target = "arm64-apple-ios17.0-macabi"
+        try Data("extern int gone_api(void);\nint inner(void){return gone_api();}".utf8)
+            .write(to: folder.appendingPathComponent("inner.c"))
+        try Self.clang(["-target", target, "-dynamiclib", "gone.c", "-install_name",
+                        "/System/Library/Frameworks/LunaGone.framework/LunaGone", "-o", "libgone.dylib"], in: folder)
+        try Self.clang(["-target", target, "-dynamiclib", "inner.c", "libgone.dylib", "-install_name",
+                        "@rpath/Inner.framework/Inner", "-o", framework.appendingPathComponent("Inner").path], in: folder)
+        try Self.clang(["-target", target, "main.c", "-o", plugin.appendingPathComponent("Ext").path], in: folder)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("libgone.dylib"))
+        for (bundle, name, kind) in [(framework, "Inner", "FMWK"), (plugin, "Ext", "XPC!")] {
+            let info = ["CFBundleExecutable": name, "CFBundleIdentifier": "app.luna.test.probe.\(name)",
+                        "CFBundlePackageType": kind, "CFBundleShortVersionString": "1.0", "CFBundleVersion": "1"]
+            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+                .write(to: bundle.appendingPathComponent("Info.plist"))
+            try Self.run("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", bundle.path])
+        }
+        try Self.run("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", app.path])
+    }
+
+    /// Turns the main program into a two-architecture file, as older packages have.
+    func makeUniversal() throws {
+        try Self.clang(["-target", "x86_64-apple-ios17.0-macabi", "-c", "stub.c", "-o", "other.o"], in: folder)
+        try Self.clang(["-target", "x86_64-apple-ios17.0-macabi", "main.c", "-o", "other"], in: folder)
+        try Self.run("/usr/bin/lipo", ["-create", executable.path, folder.appendingPathComponent("other").path,
+                                       "-output", executable.path])
+        try Self.run("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", app.path])
     }
 
     func launch() throws -> (status: Int32, output: String) {
@@ -234,4 +267,121 @@ func aFailedRepairLeavesTheAppWhereItWas() throws {
     let leftovers = try FileManager.default.contentsOfDirectory(atPath: probe.app.deletingLastPathComponent().path)
         .filter { $0.hasPrefix(".luna-repair-") }
     #expect(leftovers.isEmpty)
+}
+
+@Test(.enabled(if: CatalystApp.compilerAvailable))
+func repairSignsEveryBundleAroundAChangedLibrary() throws {
+    let probe = try CatalystApp(swiftOverlay: false)
+    defer { probe.remove() }
+    try probe.addExtensionWithMissingFramework()
+    #expect(try signatureIsValid(probe.app))
+    // The extension is its own program and doesn't stop the app, so an installed app isn't replaced for it.
+    #expect(try probe.launch().status == 0)
+    #expect(!CatalystLibraryRepair.needsRepair(app: probe.app))
+    // A new install is prepared for this Mac throughout.
+    guard case .repaired(let changes) = try CatalystLibraryRepair.repair(app: probe.app) else {
+        Issue.record("expected a repair"); return
+    }
+    #expect(changes.weakened == ["LunaGone"])
+    #expect(try signatureIsValid(probe.app))
+    // A flat app seals its extension as plain files, so the extension's own signature needs its own check.
+    #expect(try signatureIsValid(probe.app.appendingPathComponent("PlugIns/Ext.appex")),
+            "the extension around the changed framework must be signed again too")
+}
+
+@Test(.enabled(if: CatalystApp.compilerAvailable))
+func aLibraryTheAppAlreadyTreatsAsOptionalNeedsNoRepair() throws {
+    let probe = try CatalystApp(swiftOverlay: false, missingFramework: true, alreadyWeak: true)
+    defer { probe.remove() }
+    #expect(try probe.launch().status == 0)
+    #expect(!CatalystLibraryRepair.needsRepair(app: probe.app))
+    guard case .repaired(let changes) = try CatalystLibraryRepair.repair(app: probe.app) else {
+        Issue.record("expected the preventive path"); return
+    }
+    #expect(changes.weakened.isEmpty)
+}
+
+/// The search path is only a precaution here, so a program Luna can't extend must still install.
+@Test(.enabled(if: CatalystApp.compilerAvailable))
+func aUniversalProgramIsLeftAloneWhenNothingNeedsRepair() throws {
+    let probe = try CatalystApp(swiftOverlay: false)
+    defer { probe.remove() }
+    try probe.makeUniversal()
+    #expect(try CatalystLibraryRepair.repair(app: probe.app) == .unchanged)
+    #expect(try probe.launch().status == 0)
+}
+
+@Test func malformedLoadCommandsAreRefusedInsteadOfCrashing() {
+    func words(_ values: [UInt32]) -> Data {
+        values.reduce(into: Data()) { data, value in withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+    }
+    func image(_ command: [UInt32]) -> Data {
+        words([0xfeed_facf, 0x0100_000c, 0, 2, 1, UInt32(command.count * 4), 0, 0] + command)
+    }
+    // An LC_LOAD_DYLIB, an LC_RPATH, a segment and a segment whose section count runs past its end.
+    #expect(throws: CatalystLibraryRepairError.unreadable) { try CatalystLibraryRepair.libraries(inCommands: words([0xc, 8])) }
+    #expect(throws: CatalystLibraryRepairError.unreadable) { try CatalystLibraryRepair.rpaths(in: image([0x8000_001c, 8])) }
+    for command in [[0x19, 8], [0x19, 72] + [UInt32](repeating: .max, count: 16)] as [[UInt32]] {
+        #expect(throws: CatalystLibraryRepairError.unreadable) {
+            var data = image(command)
+            try CatalystLibraryRepair.addRPath("/x", to: &data)
+        }
+    }
+    // A weak-link request whose fixups or bind commands are cut short.
+    let name: [UInt32] = [0xc, 32, 24, 0, 0, 0, 0x0061_2f2f, 0]
+    for command in [[0x8000_0034, 8], [0x22, 8]] as [[UInt32]] {
+        #expect(throws: CatalystLibraryRepairError.unreadable) {
+            var data = image(name + command)
+            _ = try CatalystLibraryRepair.weakLink(["//a"], in: &data)
+        }
+    }
+}
+
+@Test(.enabled(if: CatalystApp.compilerAvailable))
+func aRepairStopsWhenTheAppWasOpenedMeanwhileAndClearsAnEarlierLeftover() throws {
+    let probe = try CatalystApp()
+    defer { probe.remove() }
+    let folder = probe.app.deletingLastPathComponent()
+    let before = try Data(contentsOf: probe.executable)
+    let leftover = folder.appendingPathComponent(".luna-repair-\(UUID().uuidString)-Probe.app")
+    try FileManager.default.createDirectory(at: leftover, withIntermediateDirectories: false)
+    let unrelated = folder.appendingPathComponent(".luna-repair-\(UUID().uuidString)-Other Probe.app")
+    try FileManager.default.createDirectory(at: unrelated, withIntermediateDirectories: false)
+    #expect(throws: ApplicationInstallError.targetRunning) {
+        try CatalystLibraryRepair.repairInPlace(app: probe.app, backups: folder.appendingPathComponent("Backups")) {
+            throw ApplicationInstallError.targetRunning
+        }
+    }
+    #expect(try Data(contentsOf: probe.executable) == before)
+    #expect(!FileManager.default.fileExists(atPath: leftover.path))
+    #expect(FileManager.default.fileExists(atPath: unrelated.path))
+    // A repair that ended between its two moves leaves the app missing. The next launch says so.
+    let concerns = OperationReconciliation.concerns(directory: folder.appendingPathComponent("none"), applicationFolders: [folder])
+    #expect(concerns.count == 1 && concerns[0].contains("Other Probe.app"))
+}
+
+@Test func aRepairedAppKeepsItsInstallRecord() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let app = folder.appendingPathComponent("Applications/Probe.app", isDirectory: true)
+    try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+    try PropertyListSerialization.data(fromPropertyList: [
+        "CFBundlePackageType": "APPL", "CFBundleIdentifier": "example.probe", "CFBundleShortVersionString": "157",
+    ], format: .xml, options: 0).write(to: app.appendingPathComponent("Info.plist"))
+    let registry = InstallRegistry(url: folder.appendingPathComponent("installs.json"))
+    try registry.add(path: app, bundleID: "example.probe", fromAppStore: true, storeVersion: "2.0.0")
+    let scanner = InstalledAppScanner(roots: [folder.appendingPathComponent("Applications")], registered: { registry.records() })
+    let before = try #require(scanner.scan().apps.first)
+    #expect(before.storeVersion == "2.0.0")
+
+    // What an in-place repair does: the original moves away and a copy takes its place.
+    let backup = folder.appendingPathComponent("Probe.app", isDirectory: true)
+    try FileManager.default.moveItem(at: app, to: backup)
+    try FileManager.default.copyItem(at: backup, to: app)
+    #expect(scanner.scan().apps.isEmpty)
+    try registry.transfer(from: backup, to: app, bundleID: "example.probe")
+    let after = try #require(scanner.scan().apps.first)
+    #expect(after.storeVersion == "2.0.0")
+    #expect(after.storeInstallDate == before.storeInstallDate && after.storeInstallDate != nil)
+    #expect(registry.records().count == 1)
 }

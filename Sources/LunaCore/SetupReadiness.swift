@@ -59,16 +59,21 @@ public struct SetupReadiness: Equatable, Sendable {
     static func isAdministrator(user: String = NSUserName()) -> Bool {
         guard let group = getgrnam("admin") else { return false }
         let adminID = group.pointee.gr_gid
-        var count: Int32 = 64
-        var groups = [gid_t](repeating: 0, count: Int(count))
         let base = getpwnam(user)?.pointee.pw_gid ?? getgid()
-        let result = groups.withUnsafeMutableBufferPointer { buffer in
-            buffer.baseAddress!.withMemoryRebound(to: Int32.self, capacity: Int(count)) {
-                getgrouplist(user, Int32(bitPattern: base), $0, &count)
+        // -1 means the list didn't fit; accounts on a managed Mac can belong to many groups.
+        var capacity: Int32 = 64
+        while capacity <= 4096 {
+            var count = capacity
+            var groups = [gid_t](repeating: 0, count: Int(count))
+            let result = groups.withUnsafeMutableBufferPointer { buffer in
+                buffer.baseAddress!.withMemoryRebound(to: Int32.self, capacity: buffer.count) {
+                    getgrouplist(user, Int32(bitPattern: base), $0, &count)
+                }
             }
+            if result != -1 { return groups.prefix(Int(count)).contains(adminID) }
+            capacity *= 2
         }
-        if result == -1 { return false }
-        return groups.prefix(Int(count)).contains(adminID)
+        return false
     }
 
     static func freeSpace() -> Int64? {

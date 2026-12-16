@@ -60,14 +60,15 @@ public struct CatalogQuery: Equatable, Sendable {
     public let storefront: Storefront
 
     public init(_ input: String, storefront: Storefront = .us) throws {
-        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        var value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, value.utf8.count <= 2048,
               value.rangeOfCharacter(from: .controlCharacters) == nil,
               !value.contains("\\") else { throw CatalogError.invalidInput }
 
-        if value.contains("://") || value.contains("/") || value.contains("@")
-            || value.lowercased().hasPrefix("apps.apple.com")
-            || value.lowercased().hasPrefix("itunes.apple.com") {
+        let bareLink = ["apps.apple.com", "itunes.apple.com"].contains { value.lowercased().hasPrefix($0) }
+        if bareLink { value = "https://" + value }
+        // App names may contain ":", "/" and "@" ("24/7", "Call of Duty: Mobile"); addresses have a scheme.
+        if value.contains("://") || value.lowercased().hasPrefix("mailto:") {
             guard let parts = URLComponents(string: value),
                   parts.scheme?.lowercased() == "https",
                   let host = parts.host?.lowercased(), ["apps.apple.com", "itunes.apple.com"].contains(host),
@@ -104,7 +105,7 @@ public struct CatalogQuery: Equatable, Sendable {
             self.match = .appID(id)
             self.storefront = linkStorefront
         } else {
-            guard value.utf8.count <= 160, !value.contains(":") else { throw CatalogError.invalidInput }
+            guard value.utf8.count <= 160 else { throw CatalogError.invalidInput }
             self.match = .name(value)
             self.storefront = storefront
         }

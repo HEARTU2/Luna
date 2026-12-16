@@ -215,7 +215,7 @@ public enum Helpers {
         defer { try? FileManager.default.removeItem(at: scratch) }
 
         let archive = scratch.appendingPathComponent("release.tar.gz")
-        let (temporary, response) = try await download(tool.archiveURL, progress: progress)
+        let (temporary, response) = try await download(tool.archiveURL, name: tool.displayName, progress: progress)
         defer { try? FileManager.default.removeItem(at: temporary) }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw HelperError.download(tool.displayName)
@@ -243,16 +243,16 @@ public enum Helpers {
         return destination
     }
 
-    private static func download(_ url: URL, progress: @escaping @Sendable (ByteProgress) -> Void) async throws -> (URL, URLResponse) {
+    private static func download(_ url: URL, name: String, progress: @escaping @Sendable (ByteProgress) -> Void) async throws -> (URL, URLResponse) {
         var request = URLRequest(url: url)
         request.timeoutInterval = 120
         request.cachePolicy = .reloadIgnoringLocalCacheData
         do {
-            return try await URLSession.shared.download(for: request, delegate: DownloadProgress(progress))
+            return try await FileDownload.run(request, session: .shared, limit: Int64(archiveLimit), progress: progress)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw HelperError.download(url.lastPathComponent)
+            throw HelperError.download(name)
         }
     }
 
@@ -276,18 +276,6 @@ public enum Helpers {
         guard status == 0 else {
             if process.isRunning { process.terminate() }
             throw HelperError.install(member)
-        }
-    }
-
-    private final class DownloadProgress: NSObject, URLSessionTaskDelegate, Sendable {
-        let report: @Sendable (ByteProgress) -> Void
-
-        init(_ report: @escaping @Sendable (ByteProgress) -> Void) { self.report = report }
-
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                        didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
-                        totalBytesExpectedToWrite: Int64) {
-            report(ByteProgress(written: totalBytesWritten, expectedToWrite: totalBytesExpectedToWrite))
         }
     }
 }
@@ -339,7 +327,8 @@ enum ProcessRunner {
             try? stderr.fileHandleForReading.close()
         }
 
-        let deadline = ContinuousClock.now.advanced(by: timeout)
+        // Time asleep doesn't count, or closing the lid would fail whatever is running.
+        let deadline = SuspendingClock.now.advanced(by: timeout)
         var out = Data()
         var err = Data()
         var buffer = [UInt8](repeating: 0, count: 16 * 1024)
@@ -347,7 +336,9 @@ enum ProcessRunner {
         var errEnded = false
         while true {
             try Task.checkCancellation()
-            guard ContinuousClock.now < deadline else { throw UnfairPlayError.timeout }
+            guard SuspendingClock.now < deadline else { throw UnfairPlayError.timeout }
+            // Read before the pipes: output written just before the process ended is then still collected.
+            let running = process.isRunning
             var activity = false
             if !outEnded {
                 let outCount = read(outFD, &buffer, buffer.count)
@@ -368,10 +359,10 @@ enum ProcessRunner {
                 }
             }
             // Both pipes at end of file means the process is done writing; `isRunning` can lag.
-            if (outEnded && errEnded) || (!process.isRunning && !activity) { break }
+            if (outEnded && errEnded) || (!running && !activity) { break }
             if !activity { usleep(30_000) }
         }
-        let remaining = deadline - ContinuousClock.now
+        let remaining = deadline - SuspendingClock.now
         guard let status = process.exitStatus(limit: max(remaining, .seconds(1))) else { throw UnfairPlayError.timeout }
         return Result(status: status, output: out, errors: err)
     }
@@ -392,9 +383,9 @@ extension Process {
     /// Returns false if the process is still running after `limit`.
     @discardableResult
     func waitForExit(limit: Duration = .seconds(10)) -> Bool {
-        let end = ContinuousClock.now.advanced(by: limit)
+        let end = SuspendingClock.now.advanced(by: limit)
         while isRunning {
-            guard ContinuousClock.now < end else { return false }
+            guard SuspendingClock.now < end else { return false }
             usleep(5_000)
         }
         return true

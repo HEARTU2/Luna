@@ -9,11 +9,14 @@ from the checked bundled bytes. The build fetches and pins them with `luna-inspe
 | Area | Sources and responsibilities |
 | --- | --- |
 | Catalog | `Catalog.swift`. Bounded network responses, restricted endpoints, conservative listing and version interpretation. |
-| Luna's own updates | `LunaRelease.swift`, `ReleaseToken.swift`, `ReleaseNotes.swift`, `ReleaseMonitor.swift`. Release lookup with a token and an anonymous fallback, token validation and Keychain storage, release-note rendering, and the policy for when to check, alert, skip and notify. |
+| Luna's own updates | `LunaRelease.swift`, `ReleaseToken.swift`, `ReleaseNotes.swift`, `ReleaseMonitor.swift`, `LunaUpdater.swift`. Release lookup with a token and an anonymous fallback, token validation and Keychain storage, release-note rendering, the policy for when to check, alert, skip and notify, and the signed in-place update. |
 | Monitor and setup | `LunaModel.swift`, `PreparationModel.swift`, `LunaNotifications.swift`, `UpdateViews.swift`. Coordinate inventory, UI sheets, local preferences and checks. |
+| Guided setup and enrollment | `SetupReadiness.swift`, `SetupGuideViews.swift`, `EnrollmentExport.swift`, `EnrollmentLog.swift`, `EnrollmentFailureView.swift`. Check what the Mac needs, run the one administrator step, classify its failures and write the redacted report. |
 | Account sign-in | `AccountSignIn.swift`, `AccountSignInView.swift`, `PreparationModel.swift`. Runs `ipatool auth login` on a private pseudo-terminal (echo off, close-on-exec), answers its password and 2FA prompts, classifies every ipatool error into a failure with guidance, and stops ipatool on cancel or timeout. The password never appears in argv, the environment or logs. The sheet confirms the saved session with `auth info` afterwards. |
 | Files and identity | `IPAArchive.swift`, `IPAPreflight.swift`, `MachOInspection.swift`, `InstallationPackage.swift`. Validate an authorized package in its private working copy. |
 | Installation | `AppleAcquisition.swift`, `Helpers.swift`, `UnfairPlay.swift`, `ApplicationInstall.swift`, `InstallationFlow.swift`. Acquire, prepare, stage, verify, place and independently confirm. |
+| Making apps open | `CatalystLibraryRepair.swift`, `MacCompatibility.swift`, `LaunchCheck.swift`. Add the Catalyst Swift search path, weak-link system libraries this Mac lacks, repair earlier installs on a copy, compare the app's minimum iOS with macOS, and explain a crash right after launch. |
+| Downloads and progress | `FileDownload.swift`, `ByteProgress.swift`, `ProgressViews.swift`. Bounded downloads that report received and expected bytes, and the shared progress bar. |
 | Inventory and management | `InstalledApps.swift`, `Updates.swift`, `InventoryExport.swift`. Scan known Applications roots, recheck bundle identity, restrict updates and export allowlisted metadata. |
 | Receipts and preferences | `OperationReceipt.swift`, `LocalStore.swift` and `AccountModel.swift`. Store private state. Read interrupted records and recovery artifacts without moving them. |
 
@@ -41,6 +44,22 @@ exactly matches the reviewed version and requires an existing license. An unreso
 known app identity excludes that app and any conflicting path. Unmatched evidence stops the batch. Checks can run while Luna is open. Updates and self-release discovery
 require user action to install anything.
 
+## Making converted apps open
+
+dyld stops a converted app when a library it needs isn't where it looks. After conversion,
+`CatalystLibraryRepair` reads every Mach-O in the bundle and compares its libraries with this Mac's
+shared cache and disk. It adds `/System/iOSSupport/usr/lib/swift` as an `LC_RPATH` within existing
+header padding, and marks a missing system library and its imports weak, in chained fixups or bind
+opcodes. It never changes code or data, and refuses a file it can't read to the end. Changed nested code is
+signed again inside out, then the whole app is verified.
+
+At launch Luna checks the apps it converted. A repair is made on a clone, the original moves to
+`Repair Backups`, and every other app change waits for the swap. Protected and running apps are skipped.
+
+`LaunchCheck` looks for a new crash report of the process Luna just opened. It names a cause only when
+the report shows it. The iCloud message also needs the line macOS logs for that process when CloudKit
+refuses an app without the entitlement. Everything else gets the general explanation.
+
 ## Luna's own updates
 
 `ReleaseMonitor` runs on the main actor and holds the policy; `ReleaseRepository` does the network work
@@ -51,9 +70,12 @@ shows when no sheet, alert, or operation is active. Automatic checks run at laun
 Luna is open. Manual checks run on request and can show a skipped release. The monitor stores the
 skipped version in preferences. Switching off automatic checks leaves manual checks available.
 
-The alert opens the release page in the browser. It renders the release body up to the
-`<!-- install -->` marker and offers to defer or skip the version. Luna leaves the download and
-installation to the user. Public releases are available through the same anonymous request used
+The alert renders the release body up to the `<!-- install -->` marker and offers **Install and
+Relaunch**, the release page, deferring or skipping the version. `LunaUpdater` runs only on that click.
+It downloads the disk image and its `.sig`, verifies the Ed25519 signature over the tag and the image's
+SHA-256 against the built-in public key, mounts the image read-only, and checks the app's identity,
+version and code signature. It stages the new copy beside the current one, moves the current one to
+`Previous Versions` and puts it back if the swap fails. Public releases are available through the same anonymous request used
 when a saved token is absent or refused.
 
 ## Trust boundaries

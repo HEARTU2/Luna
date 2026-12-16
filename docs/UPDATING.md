@@ -21,7 +21,8 @@ Closing the window with the Escape key counts as **Remind Me Later**.
 
 Install and Relaunch needs permission to replace Luna where it is (an administrator account for
 `/Applications`). If Luna can't, it says so and **View on GitHub** still works. Updates are only
-offered in place from Luna 1.1.2; earlier versions open the release page.
+offered in place from Luna 1.1.2; earlier versions open the release page. A prerelease of a version is
+offered the finished release.
 
 ### How an update is verified
 

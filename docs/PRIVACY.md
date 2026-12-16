@@ -1,6 +1,7 @@
 # Privacy
 
-Luna has no telemetry, crash reporting, advertising, or Luna account. The destinations below
+Luna has no telemetry, crash reporting, advertising, or Luna account. It reads some crash reports on
+your Mac, described below, and sends them nowhere. The destinations below
 describe requests Luna makes directly and requests made on its behalf by a helper.
 
 ## Network requests
@@ -32,6 +33,17 @@ working copies use a private folder and are removed after work or through stale-
 Recovery copies remain beside the destination for inspection. Keep enrollment, preparation models,
 and recovery artifacts private. Review screenshots for account identifiers, local paths, and app
 names before sharing them.
+
+Luna keeps the originals of apps it repaired in `Repair Backups` and the copies of itself that in-app
+updates replaced in `Previous Versions`, both in that folder. The latest enrollment report is in
+`~/Library/Logs/Luna/Enrollment.log`. It lists the Luna, macOS, Mac model and tool versions, whether an
+account is signed in, and the error, with no password, Apple Account or enrollment data.
+
+**Crash reports.** When an app Luna just opened closes right away, Luna reads that app's report from
+`~/Library/Logs/DiagnosticReports` and shows the reason in the install sheet. If the app stopped inside
+Apple's CloudKit, Luna also reads that one process's CloudKit lines from the last five minutes of the
+macOS log. Nothing is sent or stored. **Copy Details** puts the text on your clipboard only when you click
+it, with your home folder shown as `~`.
 
 The **update token**, if you save one, is kept in your login Keychain as `Luna update token` and is
 not written to Luna's own files. The skipped release version and a few update-check preferences are

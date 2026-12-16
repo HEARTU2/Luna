@@ -107,6 +107,10 @@ struct MainView: View {
             guard model.canPresentReleaseNotice, await pause() else { return }
             model.presentReleaseNotice()
         }
+        .task(id: model.canPresentRepairNotice) {
+            guard model.canPresentRepairNotice, await pause() else { return }
+            model.presentRepairNotice()
+        }
         .task(id: model.canPresentUpdate) {
             guard model.canPresentUpdate, await pause() else { return }
             model.presentPendingUpdate()

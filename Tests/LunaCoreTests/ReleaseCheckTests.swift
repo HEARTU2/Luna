@@ -218,6 +218,7 @@ func releaseNotesWithoutChangesProduceNothing(source: String) {
     let beta = try #require(SemanticVersion("1.2.0-beta.1"))
     let stable = try #require(SemanticVersion("v1.2.0"))
     #expect(beta < stable)
+    #expect(try #require(SemanticVersion("1.2.0-beta.2")) < stable)
     #expect(try #require(SemanticVersion("1.1.2")) < beta)
     let repository = try #require(ReleaseRepository("sample/luna"))
     let rows = Data("""

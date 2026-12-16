@@ -12,14 +12,20 @@ private preparation files removed.
 
 ## What Luna does about security
 
-- It requests no administrator access. A review in November 2026 found that an earlier build ran a
-  helper as administrator from a folder you could write to; that step was removed.
+- It asks for an administrator password in one place: **Create Enrollment…**, once, when you click it.
+  Root copies UnfairPlay into a folder only root can open, checks that copy's SHA-256 and runs nothing
+  else. A review in November 2026 found that an earlier build ran a helper from a folder you could
+  write to; that design was removed and replaced in 1.1.0.
+- Its own updates must carry an Ed25519 signature from Luna's release key. Luna checks it and the app
+  inside before replacing itself, and only after you click **Install and Relaunch**.
 - SIP, AMFI, Gatekeeper, FileVault and Secure Boot stay on. Luna never removes quarantine, never
   asks you to switch a protection off, and never force-quits an app.
 - The two tools it uses are pinned by version and SHA-256, shipped inside the app, copied to a new
   private file only after they match, and checked again before every run.
 - It has no telemetry and no account of its own. The update token, if you save one, lives in your
   Keychain and goes only to `api.github.com`.
+- Apps it repairs are changed on a copy, signed and verified before they replace the original, which is
+  kept. Crash reports are read on your Mac and never sent.
 - Archives, executables, catalog replies and release notes are treated as untrusted and bounded.
 
 Luna is ad-hoc signed and not notarized, which is a different thing from Developer ID signing. See

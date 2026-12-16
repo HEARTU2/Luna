@@ -68,7 +68,7 @@ library. See [Create the enrollment](INSTALL.md#create-the-enrollment).
 
 ## Search and app details
 
-Press Command-K to focus search. Type an app name or paste an App Store link, then press Return.
+Press Command-K to focus search. Names with punctuation, such as "24/7", work. Type an app name or paste an App Store link, then press Return.
 Name search uses the country in **Settings › General**. A link supplies its own country. Escape
 clears the search when the field has focus.
 
@@ -88,6 +88,8 @@ Bundle size includes allocated blocks in regular files. Luna skips symbolic link
 unavailable measurements when the scan cannot complete. Associated app-data size is unavailable when
 Luna lacks reliable ownership information.
 
+![An installed app](screenshots/installed-details.png)
+
 **Open** asks macOS to launch the selected copy. An observed process launch describes that session.
 Runtime features such as sign-in, iCloud, push, hardware access and storage continuity require
 separate tests. **Reveal in Finder** locates the app. **Protect from replacement and removal** blocks
@@ -106,6 +108,9 @@ presents one.
 Each step shows a progress bar with a percentage, the downloaded size and how long it has been
 running, so a stalled step is easy to spot.
 
+Luna keeps the Mac from going to sleep by itself while it installs. If you close the lid, the install
+waits and continues after you open it. A download can sit still for a minute or two first.
+
 ![Downloading an app, with progress](screenshots/install-progress.png)
 
 Before downloading, Luna compares the app's minimum iOS version with this Mac's macOS. An app that
@@ -121,14 +126,18 @@ Then it signs the app again.
 When Luna opens, it checks the apps it installed earlier the same way. One that would close at launch
 is repaired on a copy, which replaces it only once it's signed and verified. The original is kept in
 `~/Library/Application Support/Luna/Repair Backups` and History lists **Repaired to open on this
-Mac**. Running and protected apps are left alone.
+Mac**. Running and protected apps are left alone. Installing, updating and removing apps waits while a
+repair replaces one.
 
 If an app still closes right after Luna opens it, the install sheet explains the crash report: a
-missing library or framework, a missing part of macOS, a refused signature, or an app that stopped
-itself, which usually means it needs an iPhone-only service. **Details**, **Show Crash Report** and
-**Copy Details** help whoever looks into it.
+missing library or framework, a missing part of macOS, a refused signature, an app that needs
+iCloud, or an app that stopped itself, which usually means it needs an iPhone-only service. Luna names
+iCloud only when macOS logged it as the reason. **Details**, **Show Crash Report** and **Copy Details**
+help whoever looks into it.
 
-![An app that closed right after opening](screenshots/launch-problem.png)
+![An app that closed because macOS is missing something](screenshots/launch-problem.png)
+
+![An app that closed because it needs iCloud](screenshots/needs-icloud.png)
 
 ![Operation Manager](screenshots/operation-manager.png)
 
@@ -144,6 +153,8 @@ with Command-Y shows the separate installation and removal history.
 storefront where the versions can be ordered. The Dock badge counts unprotected, unique installed
 copies with a newer listing. Luna also checks each time it opens; turn off **Check when Luna opens** under **Settings › App
 Updates** to stop that. Catalog checks can also run daily or weekly while Luna is open.
+
+![App Updates settings](screenshots/settings-app-updates.png)
 
 ![Reviewing a batch of updates](screenshots/batch-review.png)
 

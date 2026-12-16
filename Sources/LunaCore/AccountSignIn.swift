@@ -136,7 +136,7 @@ extension SignInFailure: LocalizedError {
                 "If it fails again, restart this Mac and try once more.",
             ]
         case .helperUnavailable:
-            ["Open Settings › Preparation and check that ipatool shows Ready, then try again."]
+            ["Open Settings › Installation and check that ipatool shows Ready, then try again."]
         case .timedOut:
             ["Try again on a stable connection. The first sign-in on a Mac can take several minutes."]
         case .unexpected:

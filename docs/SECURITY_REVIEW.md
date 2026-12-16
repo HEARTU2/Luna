@@ -13,7 +13,7 @@ Its update check sends the optional read-only token only to `api.github.com`. Se
 
 | # | Severity | Finding | Fix and evidence |
 | --- | --- | --- | --- |
-| F1 | **High** | Enrollment setup ran a helper as root from a folder the signed-in user can write. The digest was checked only when the helper was located, not before the root run, and the prompt could stay open for 15 minutes. Any process of that user could substitute the file and gain root once the owner approved. The output path was also user-writable. The step started automatically from an install when enrollment was missing. | Removed. Luna has no path that requests administrator access. `noSourcePathRequestsAdministratorPrivileges` reads the sources; the built binary contains none of the prompt strings. |
+| F1 | **High** | Enrollment setup ran a helper as root from a folder the signed-in user can write. The digest was checked only when the helper was located, not before the root run, and the prompt could stay open for 15 minutes. Any process of that user could substitute the file and gain root once the owner approved. The output path was also user-writable. The step started automatically from an install when enrollment was missing. | Removed in build 6, then redesigned in 1.1.0 (below). |
 | F2 | Medium | UnfairPlay ran after its digest had been checked only at location time. | Verified again before every run. A fixture script with the wrong digest is refused without executing. |
 | F3 | Medium | Luna removed `com.apple.quarantine` from each app it installed, bypassing Gatekeeper's decision. | Removed. Tested with a quarantined fixture bundle. **Not tested with a real converted app.** |
 | F4 | Medium | A running app was force-terminated after three seconds, risking unsaved data. New installs also terminated running copies. | One ordinary quit request, then the update stops. Only replacements ask. Verified with a real developer-built app that refused and later accepted. |
@@ -115,7 +115,8 @@ removed that wasn't already replaced.
 - A library counts as missing only when it isn't in this Mac's shared cache or on disk, including
   under `/System/iOSSupport`. The app's own frameworks are never weakened when present.
 - Malformed headers, unknown fixup formats and bind streams that can't be read to the end are left
-  untouched. Changed nested frameworks are signed inside out with entitlements and flags preserved,
+  untouched, and load commands shorter than their fields are refused. Changed nested libraries and every
+  bundle around them are signed inside out with entitlements and flags preserved,
   then the app is verified with `codesign --verify --deep --strict`.
 - At launch, repairs run only on apps in Luna's flat converted layout that aren't protected or
   running. The repair is made on a copy; the original moves to
@@ -123,4 +124,9 @@ removed that wasn't already replaced.
   verified, and it's put back if the swap fails.
 - Weak-linking turns a guaranteed failure at launch into a possible crash later if the app calls the
   missing feature. Luna's launch check reads only the user's own crash reports, redacts the home
-  folder, and shows them locally; nothing is sent anywhere.
+  folder, and shows them locally; nothing is sent anywhere. If an app stopped inside CloudKit, Luna also
+  reads that one process's CloudKit lines from the last five minutes of the macOS log.
+- Two Macs have run these repairs: macOS 15.8.3 and macOS 27.2. On the second, an app that had failed
+  at launch opened after its repair, with no later crash report.
+- Downloads for Luna and its tools changed how they report progress. The size limits, the allowed hosts
+  and the checks after a download are the same.

@@ -55,7 +55,7 @@ public enum CatalystLibraryRepair {
         for (file, data) in plan.files { try data.write(to: file, options: .atomic) }
         if sign {
             // Inside out: nested frameworks and libraries first, then the app.
-            for item in plan.nestedSignatures.sorted(by: { $0.path.count > $1.path.count }) {
+            for item in plan.nestedSignatures.sorted(by: { $0.pathComponents.count > $1.pathComponents.count }) {
                 try resign(item, deep: false)
             }
             try resign(app, deep: true)
@@ -72,16 +72,25 @@ public enum CatalystLibraryRepair {
     /// Repairs an installed app without touching it until the repaired copy is signed and verified:
     /// a clone is repaired beside it, the original moves to `backups`, and the clone takes its place.
     /// Any failure leaves the original where it was. Returns the outcome and the kept original.
-    public static func repairInPlace(app: URL, backups: URL = backupFolder) throws -> (Outcome, backup: URL?) {
+    ///
+    /// `beforeSwap` runs once the repaired copy is ready; throwing from it stops before anything moves.
+    public static func repairInPlace(app: URL, backups: URL = backupFolder,
+                                     beforeSwap: () throws -> Void = {}) throws -> (Outcome, backup: URL?) {
         guard needsRepair(app: app) else { return (.unchanged, nil) }
         let manager = FileManager.default
         let folder = app.deletingLastPathComponent()
         let token = UUID().uuidString
         let staged = folder.appendingPathComponent(".luna-repair-\(token)-\(app.lastPathComponent)", isDirectory: true)
         defer { try? manager.removeItem(at: staged) }
+        // A copy left by a repair that was cut short. The app itself is in place, so it isn't needed.
+        for name in (try? manager.contentsOfDirectory(atPath: folder.path)) ?? []
+            where repairedName(name) == app.lastPathComponent {
+            try? manager.removeItem(at: folder.appendingPathComponent(name))
+        }
         try manager.copyItem(at: app, to: staged)
         let outcome = try repair(app: staged, preventive: false)
         guard case .repaired = outcome else { return (.unchanged, nil) }
+        try beforeSwap()
 
         try manager.createDirectory(at: backups, withIntermediateDirectories: true,
                                     attributes: [.posixPermissions: 0o700])
@@ -107,6 +116,15 @@ public enum CatalystLibraryRepair {
         return (outcome, backup)
     }
 
+    /// `.luna-repair-<UUID>-Name.app` → `Name.app`.
+    static func repairedName(_ name: String) -> String? {
+        let prefix = ".luna-repair-"
+        guard name.hasPrefix(prefix) else { return nil }
+        let rest = name.dropFirst(prefix.count)
+        guard rest.count > 37, rest.dropFirst(36).first == "-", UUID(uuidString: String(rest.prefix(36))) != nil else { return nil }
+        return String(rest.dropFirst(37))
+    }
+
     /// Whether anything would stop this app at launch that `repair` can fix.
     public static func needsRepair(app: URL) -> Bool {
         guard let plan = try? plan(app: app, preventive: false) else { return false }
@@ -121,7 +139,9 @@ public enum CatalystLibraryRepair {
 
     static func plan(app: URL, preventive: Bool) throws -> Plan {
         let executable = try ApplicationInstall.executableURL(in: app).standardizedFileURL
-        let images = machOFiles(in: app)
+        // Extensions and other embedded programs run on their own and can't stop the app from opening, so
+        // an installed app isn't changed for them. New installs are prepared throughout.
+        let images = machOFiles(in: app).filter { preventive || !isSeparateProgram($0, in: app) }
         let bundledPaths = Set(allFiles(in: app).map { $0.standardizedFileURL.path })
         let bundledNames = Set(bundledPaths.map { ($0 as NSString).lastPathComponent })
         var plan = Plan()
@@ -143,7 +163,7 @@ public enum CatalystLibraryRepair {
             if !weakened.isEmpty, var data = try? Data(contentsOf: image), (try? weakLink(weakened, in: &data)) == true {
                 plan.changes.weakened += weakened.map { ($0 as NSString).lastPathComponent }
                 plan.files.append((image, data))
-                if image.standardizedFileURL != executable { plan.nestedSignatures.insert(signingUnit(for: image, app: app)) }
+                if image.standardizedFileURL != executable { plan.nestedSignatures.formUnion(signingUnits(for: image, app: app)) }
             }
         }
         plan.changes.libraries = missingSwift.sorted()
@@ -152,7 +172,14 @@ public enum CatalystLibraryRepair {
         if !missingSwift.isEmpty || preventive {
             let pending = plan.files.first(where: { $0.0.standardizedFileURL == executable })?.1
             var data = try pending ?? Data(contentsOf: executable)
-            if try !rpaths(in: data).contains(searchPath) {
+            let current: [String]
+            do {
+                current = try rpaths(in: data)
+            } catch where missingSwift.isEmpty {
+                // Preventive only: a program Luna can't read, such as a universal one, stays as it is.
+                return plan
+            }
+            if !current.contains(searchPath) {
                 do {
                     try addRPath(searchPath, to: &data)
                     plan.files.removeAll { $0.0.standardizedFileURL == executable }
@@ -170,7 +197,7 @@ public enum CatalystLibraryRepair {
                         plan.files.append((image, data))
                         plan.changes.weakened += names.map { ($0 as NSString).lastPathComponent }
                         if image.standardizedFileURL != executable {
-                            plan.nestedSignatures.insert(signingUnit(for: image, app: app))
+                            plan.nestedSignatures.formUnion(signingUnits(for: image, app: app))
                         }
                     }
                     plan.changes.weakened = Array(Set(plan.changes.weakened)).sorted()
@@ -181,6 +208,12 @@ public enum CatalystLibraryRepair {
         }
         if !plan.changes.addedSearchPath { plan.changes.libraries = [] }
         return plan
+    }
+
+    /// Whether a file belongs to an extension, service or app inside the app rather than the app itself.
+    static func isSeparateProgram(_ image: URL, in app: URL) -> Bool {
+        image.standardizedFileURL.pathComponents.dropFirst(app.standardizedFileURL.pathComponents.count)
+            .contains { ["appex", "app", "xpc"].contains(($0 as NSString).pathExtension) }
     }
 
     enum Availability { case available, catalystSwift, missing }
@@ -207,16 +240,22 @@ public enum CatalystLibraryRepair {
         _dyld_shared_cache_contains_path(path) || FileManager.default.fileExists(atPath: path)
     }
 
-    /// The bundle to sign again for a changed nested image: its enclosing framework or bundle inside the
-    /// app, or the file itself for a loose library.
-    static func signingUnit(for image: URL, app: URL) -> URL {
+    /// What to sign again for a changed nested image: the file itself when it's a loose library, and every
+    /// framework, extension or other bundle around it inside the app, since each one seals its contents.
+    static func signingUnits(for image: URL, app: URL) -> [URL] {
+        var bundles: [URL] = []
         var candidate = image.deletingLastPathComponent()
         let root = app.standardizedFileURL.path
         while candidate.standardizedFileURL.path.count > root.count {
-            if ["framework", "bundle", "appex", "app", "xpc"].contains(candidate.pathExtension) { return candidate }
+            if ["framework", "bundle", "appex", "app", "xpc"].contains(candidate.pathExtension) { bundles.append(candidate) }
             candidate = candidate.deletingLastPathComponent()
         }
-        return image
+        // Signing a bundle signs its main executable. Any other library in it needs its own signature.
+        if let bundle = bundles.first,
+           (try? ApplicationInstall.infoValue("CFBundleExecutable", in: bundle)) == image.lastPathComponent {
+            return bundles
+        }
+        return [image] + bundles
     }
 
     static func allFiles(in app: URL) -> [URL] {
@@ -254,9 +293,13 @@ public enum CatalystLibraryRepair {
                 let name = try string(in: data, command: start, size: size, offsetAt: 8)
                 if kind == 0xc, names.contains(name) { weakOrdinals.insert(ordinal); commands.append((start, kind)) }
             }
-            if kind == 0x8000_0034 { fixups = (Int(word(data, start + 8)), Int(word(data, start + 12))) }
+            if kind == 0x8000_0034 {
+                guard size >= 16 else { throw CatalystLibraryRepairError.unreadable }
+                fixups = (Int(word(data, start + 8)), Int(word(data, start + 12)))
+            }
             if kind == 0x8000_0022 || kind == 0x22 {
                 // LC_DYLD_INFO(_ONLY): bind, weak bind and lazy bind opcode streams.
+                guard size >= 48 else { throw CatalystLibraryRepairError.unreadable }
                 binds = [(Int(word(data, start + 16)), Int(word(data, start + 20))),
                          (Int(word(data, start + 32)), Int(word(data, start + 36)))]
             }
@@ -361,7 +404,8 @@ public enum CatalystLibraryRepair {
         (try? plan(app: app, preventive: false).changes.libraries) ?? []
     }
 
-    /// Library names loaded by a thin 64-bit Mach-O, read from its header only.
+    /// Libraries a thin 64-bit Mach-O can't start without, read from its header only. Weakly linked ones
+    /// are left out: dyld already carries on when they're missing.
     static func headerCommands(of file: URL) -> [String]? {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
         defer { try? handle.close() }
@@ -376,8 +420,8 @@ public enum CatalystLibraryRepair {
     static func libraries(inCommands commands: Data) throws -> [String] {
         var names: [String] = []
         try forEachCommand(commands, base: 0) { kind, start, size in
-            // LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOAD_UPWARD_DYLIB
-            guard [0xc, 0x8000_0018, 0x8000_001f, 0x20, 0x8000_0023].contains(kind) else { return }
+            // LC_LOAD_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOAD_UPWARD_DYLIB
+            guard [0xc, 0x8000_001f, 0x20, 0x8000_0023].contains(kind) else { return }
             names.append(try string(in: commands, command: start, size: size, offsetAt: 8))
         }
         return names
@@ -400,12 +444,15 @@ public enum CatalystLibraryRepair {
         let bytes = Array(path.utf8)
         let size = (12 + bytes.count + 1 + 7) & ~7
         var firstData = data.count
-        try forEachCommand(data.subdata(in: 32..<end), base: 32) { kind, start, _ in
+        try forEachCommand(data.subdata(in: 32..<end), base: 32) { kind, start, commandSize in
             guard kind == 0x19 else { return } // LC_SEGMENT_64
-            let fileOffset = Int(qword(data, start + 40))
+            guard commandSize >= 72, let fileOffset = Int(exactly: qword(data, start + 40)) else {
+                throw CatalystLibraryRepairError.unreadable
+            }
             let fileSize = qword(data, start + 48)
             if fileOffset > 0, fileSize > 0 { firstData = min(firstData, fileOffset) }
             let sections = Int(word(data, start + 64))
+            guard 72 + sections * 80 <= commandSize else { throw CatalystLibraryRepairError.unreadable }
             for index in 0..<sections {
                 let section = start + 72 + index * 80
                 let type = word(data, section + 64) & 0xff
@@ -466,6 +513,7 @@ public enum CatalystLibraryRepair {
     }
 
     private static func string(in commands: Data, command start: Int, size: Int, offsetAt: Int) throws -> String {
+        guard size >= 12 else { throw CatalystLibraryRepairError.unreadable }
         let offset = Int(word(commands, start + offsetAt))
         guard offset >= 12, offset < size else { throw CatalystLibraryRepairError.unreadable }
         let bytes = commands[(commands.startIndex + start + offset)..<(commands.startIndex + start + size)]

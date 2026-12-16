@@ -18,7 +18,8 @@ enum PreparationError: LocalizedError {
 }
 
 /// Owns the pieces of setup: the two verified helpers, the Apple Account session and the saved
-/// private enrollment. Helper downloads happen only here. Luna never requests administrator access.
+/// private enrollment. Helper downloads happen only here. The one administrator request is the enrollment
+/// export, started by the person.
 @MainActor
 @Observable
 final class PreparationModel {
@@ -59,6 +60,7 @@ final class PreparationModel {
     private(set) var ipatool: AppleAcquisition?
     private(set) var unfairplay: UnfairPlay?
     private var task: Task<Void, Never>?
+    @ObservationIgnored private var checkingEverything = false
     @ObservationIgnored private let defaults = UserDefaults.standard
 
     init(support: URL, isFixture: Bool = false) {
@@ -127,7 +129,7 @@ final class PreparationModel {
     func setUpIncludedTools() async {
         guard !isFixture, Self.compatibleMac, task == nil, Helpers.bundledDirectory() != nil else { return }
         task = Task {
-            defer { task = nil }
+            defer { finish() }
             try? paths.make()
             await locate(.ipatool)
             await locate(.unfairplay)
@@ -153,9 +155,17 @@ final class PreparationModel {
             }
             return
         }
-        if let task { await task.value; return }
+        // Join a check that does the same. Any other work, such as setting up the included tools, doesn't
+        // check the account, so wait for it and then look.
+        if checkingEverything, !downloadMissing, let task { await task.value; return }
+        while let task { await task.value }
+        if Task.isCancelled { return }
+        checkingEverything = true
         task = Task {
-            defer { task = nil }
+            defer {
+                checkingEverything = false
+                finish()
+            }
             await loadState(downloadMissing: downloadMissing)
         }
         await task?.value
@@ -168,8 +178,16 @@ final class PreparationModel {
             ? "Select the ipatool 2.8.1 Apple silicon executable."
             : "Select the UnfairPlay 0.4.0 executable."
         panel.prompt = "Select \(tool == .ipatool ? "ipatool" : "UnfairPlay")"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url, !busy else { return }
         work("Checking \(label(tool))…")
+        task = Task {
+            defer { finish() }
+            await use(url, as: tool)
+        }
+        await task?.value
+    }
+
+    private func use(_ url: URL, as tool: Tool) async {
         do {
             if tool == .ipatool {
                 let executable = try await background { try AppleAcquisition.verify(url) }
@@ -183,15 +201,19 @@ final class PreparationModel {
                 await loadState(downloadMissing: false)
             }
         } catch {
-            self.error = error.localizedDescription
+            if !Task.isCancelled { self.error = error.localizedDescription }
         }
+    }
+
+    private func finish() {
+        task = nil
         working = nil
     }
 
     func download(_ tool: Tool) async {
         guard !isFixture, Self.compatibleMac, !busy else { return }
         task = Task {
-            defer { task = nil }
+            defer { finish() }
             await install(tool)
         }
         await task?.value
@@ -232,6 +254,13 @@ final class PreparationModel {
 
     private func loadState(downloadMissing: Bool) async {
         error = nil
+        // Cancelling puts back what was known instead of leaving "Checking…" behind.
+        let before = tools.mapValues { $0 == .checking ? .missing : $0 }
+        defer {
+            if Task.isCancelled {
+                for tool in Tool.allCases where tools[tool]?.isReady != true { tools[tool] = before[tool] ?? .missing }
+            }
+        }
         tools[.ipatool] = .checking
         tools[.unfairplay] = .checking
         if (try? paths.make()) == nil {
@@ -262,6 +291,7 @@ final class PreparationModel {
             }
             tools[tool] = .ready(version: tool.version)
         } catch {
+            if Task.isCancelled { return }
             if tool == .ipatool { ipatool = nil } else { unfairplay = nil }
             let missing = (error as? AcquisitionError) == .missingHelper ||
                 (error as? HelperError) == .missing(tool.title)
@@ -397,7 +427,7 @@ final class PreparationModel {
             return account == .signedIn
         } catch {
             guard generation == accountCheck else { return account == .signedIn }
-            account = .failed(error.localizedDescription)
+            account = Task.isCancelled ? .unknown : .failed(error.localizedDescription)
             throw error
         }
     }
@@ -602,8 +632,8 @@ final class PreparationModel {
     }
 
     func cancel() {
-        guard busy else { return }
-        task?.cancel()
+        guard let task else { return }
+        task.cancel()
         working = "Cancelling…"
     }
 
