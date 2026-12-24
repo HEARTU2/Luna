@@ -22,7 +22,7 @@ tells you whether it stayed open.
 
 ## Contents
 
-[What's new](#whats-new-in-120) · [Features](#features) · [Requirements](#requirements) ·
+[What's new](#whats-new-in-121) · [Features](#features) · [Requirements](#requirements) ·
 [Install](#install) · [First-time setup](#first-time-setup) ·
 [Which apps work](#which-apps-work) · [Keyboard shortcuts](#keyboard-shortcuts) ·
 [Updates](#updates) · [Privacy and security](#privacy-and-security) ·
@@ -30,16 +30,13 @@ tells you whether it stayed open.
 [Documentation](#documentation) · [Build from source](#build-from-source) ·
 [Status and limits](#status-and-limits) · [Legal](#legal)
 
-## What's new in 1.2.0
+## What's new in 1.2.1
 
-- **Apps that wouldn't open now open.** Luna fixes the most common reason macOS says a converted app
-  "cannot be opened because of a problem", and repairs apps it installed earlier.
-- **Luna explains crashes** and refuses apps that need a newer macOS before downloading them.
-- **Setup walks you through every step**, with a Mac check, a guide for Macs that were never enrolled
-  with the App Store, and specific errors with steps.
-- **Progress bars with percentages** for installs, updates and downloads.
-- **More reliable:** no more frozen sign-ins, no more apps blocked after an install that stopped early,
-  and installs survive a closed lid.
+- **Downloads are more dependable.** Luna tries again by itself after a brief network or Apple
+  service failure.
+- **A wrong verification code** can be typed again without starting sign-in over.
+- **Luna asks once** before it adds a free app to your Apple Account, and explains new App Store terms
+  and paid apps more clearly.
 
 Every change is in the [changelog](CHANGELOG.md).
 
@@ -200,7 +197,7 @@ release page, or turn automatic checks off.
 ![The update alert](docs/screenshots/update-alert.png)
 
 **Settings › Software Update** can also include prereleases. Versions before 1.1.2 open the release page
-instead; install 1.2.0 from the disk image there. See [Updating Luna](docs/UPDATING.md).
+instead; install the newest version from the disk image there. See [Updating Luna](docs/UPDATING.md).
 
 ## Privacy and security
 

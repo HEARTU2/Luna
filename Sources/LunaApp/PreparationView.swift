@@ -163,7 +163,7 @@ struct PreparationView: View {
         switch preparation.account {
         case .signedIn: "Connected. Luna sees only that a session exists."
         case .signedOut: "Not signed in. Sign in to download and update apps."
-        case .checking: "Checking…"
+        case .checking: preparation.accountCheckIsSlow ? "Checking… " + PreparationModel.keychainHint : "Checking…"
         case .failed(let message): message
         case .unknown: "Not checked."
         }

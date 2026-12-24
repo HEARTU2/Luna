@@ -73,6 +73,9 @@ final class PreparationModel {
 
     var busy: Bool { task != nil || creatingEnrollment }
     private(set) var creatingEnrollment = false
+    /// The account check is probably waiting for an answer in macOS's Keychain window.
+    private(set) var accountCheckIsSlow = false
+    static let keychainHint = "If macOS asks about ipatool and the Keychain, enter your Mac password and choose Always Allow."
     var canCreateEnrollment: Bool {
         cannotInstallHere && tools[.unfairplay]?.isReady == true && (isFixture || unfairplay != nil) && !busy
     }
@@ -175,7 +178,7 @@ final class PreparationModel {
         guard !isFixture, Self.compatibleMac, !busy else { return }
         let panel = NSOpenPanel()
         panel.message = tool == .ipatool
-            ? "Select the ipatool 2.8.1 Apple silicon executable."
+            ? "Select the ipatool \(Tool.ipatool.version) Apple silicon executable."
             : "Select the UnfairPlay 0.4.0 executable."
         panel.prompt = "Select \(tool == .ipatool ? "ipatool" : "UnfairPlay")"
         guard panel.runModal() == .OK, let url = panel.url, !busy else { return }
@@ -419,6 +422,16 @@ final class PreparationModel {
         accountCheck += 1
         let generation = accountCheck
         account = .checking
+        accountCheckIsSlow = false
+        // Reading the saved session is quick unless macOS is asking about the Keychain.
+        let slow = Task {
+            try await Task.sleep(for: .seconds(3))
+            if generation == accountCheck { accountCheckIsSlow = true }
+        }
+        defer {
+            slow.cancel()
+            if generation == accountCheck { accountCheckIsSlow = false }
+        }
         do {
             let status = try await background { try provider.accountStatus() }
             guard generation == accountCheck else { return account == .signedIn }
@@ -445,6 +458,8 @@ final class PreparationModel {
     }
 
     private(set) var signInStep = SignInStep.form
+    /// Apple refused the last code of this attempt and is waiting for another.
+    private(set) var codeWasWrong = false
     /// How many times Apple has asked for a code in this sheet, so the sheet can adapt its advice.
     private(set) var codeRequests = 0
     @ObservationIgnored private var signInTask: Task<Void, Never>?
@@ -479,6 +494,7 @@ final class PreparationModel {
             return
         }
         error = nil
+        codeWasWrong = false
         if case .working = signInStep {} else { signInStep = .working(.starting, since: .now) }
         if isFixture {
             simulateSignIn(email: email, password: password)
@@ -543,7 +559,8 @@ final class PreparationModel {
 
     private func advance(_ step: SignInProgress) {
         // The code request sets its own state; a late progress update must not hide it.
-        guard signInTask != nil, step != .needsCode else { return }
+        if step == .wrongCode { codeWasWrong = true }
+        guard signInTask != nil, step != .needsCode, step != .wrongCode else { return }
         if case .code = signInStep { return }
         if case .working(let current, let since) = signInStep, current == step {
             signInStep = .working(step, since: since)

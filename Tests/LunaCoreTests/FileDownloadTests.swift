@@ -79,8 +79,8 @@ private final class Reports: @unchecked Sendable {
     defer { server.stop() }
     let url = try await server.start()
     let download = Task { try await FileDownload.run(URLRequest(url: url), session: .shared) { _ in } }
-    try await Task.sleep(for: .milliseconds(120))
-    download.cancel()
+    // Not from a task: other tests can hold every thread tasks run on until the download is done.
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.12) { download.cancel() }
     await #expect(throws: CancellationError.self) { try await download.value }
 }
 

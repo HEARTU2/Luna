@@ -256,10 +256,15 @@ private let legacyLocal = extra(0x5855, payload: Data(repeating: 0, count: 12))
         try license.download(appID: 123, bundleID: bundleID, to: destination, preferPad: true)
     }
 
+    // Waiting for the person in the Keychain window isn't a connection problem, and gets minutes.
+    let waiting = try provider("exec sleep 30")
+    #expect(throws: AcquisitionError.keychain) { try waiting.accountStatus(limit: .milliseconds(300)) }
+    #expect(AppleAcquisition.answerLimit >= .seconds(180))
+
     let slow = try provider("while :; do :; done")
     let request = Task.detached { try slow.accountStatus() }
-    try await Task.sleep(for: .milliseconds(100))
-    request.cancel()
+    // Not from a task: on a Mac with few cores the blocking tests can hold every thread tasks run on.
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { request.cancel() }
     await #expect(throws: CancellationError.self) { try await request.value }
 }
 
@@ -274,13 +279,13 @@ private let legacyLocal = extra(0x5855, payload: Data(repeating: 0, count: 12))
             ("lookup?id=1440147: dial tcp: no such host", .network),
             ("too many requests", .rateLimited),
             ("service unavailable", .appleService),
-            ("unexpected EOF after 54012 bytes", .unavailable),
+            ("unexpected EOF after 54012 bytes", .network),
         ]
         for (message, failure) in cases {
             let json = #"{"error":"\#(message)","success":false}"#
             try Data("#!/bin/sh\nprintf '%s\\n' '\(json)' >&2\nexit 1\n".utf8).write(to: helper)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
-            let provider = AppleAcquisition(executable: helper, check: { _ in })
+            let provider = AppleAcquisition(executable: helper, retryDelays: [], check: { _ in })
             #expect(throws: failure) {
                 try provider.download(appID: 123, bundleID: bundleID, to: destination, preferPad: true)
             }
@@ -307,15 +312,17 @@ private let legacyLocal = extra(0x5855, payload: Data(repeating: 0, count: 12))
     let request = Task.detached {
         try provider.download(appID: 123, bundleID: bundleID, to: destination, preferPad: true)
     }
-    var processID: pid_t?
-    for _ in 0..<500 where processID == nil {
-        try await Task.sleep(for: .milliseconds(10))
-        let text = try? String(contentsOf: processFile, encoding: .utf8)
-        if let text, text.hasSuffix("\n") { processID = pid_t(text.dropLast()) }
+    @Sendable func processID() -> pid_t? {
+        guard let text = try? String(contentsOf: processFile, encoding: .utf8), text.hasSuffix("\n") else { return nil }
+        return pid_t(text.dropLast())
     }
-    let running = try #require(processID)
-    request.cancel()
+    // On its own thread: other tests can hold every thread tasks run on.
+    Thread.detachNewThread {
+        for _ in 0..<500 where processID() == nil { usleep(10_000) }
+        request.cancel()
+    }
     await #expect(throws: CancellationError.self) { try await request.value }
+    let running = try #require(processID())
     let status = kill(running, 0)
     let code = errno
     #expect(status == -1 && code == ESRCH)

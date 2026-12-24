@@ -12,6 +12,8 @@ final class InstallationFlow {
         case idle
         case preparing(String)
         case needsSetup
+        /// Waiting for a yes before Luna adds the named free app to the account.
+        case confirmAdd(String)
         case downloading(String)
         case reading
         case decrypting
@@ -125,6 +127,7 @@ final class InstallationFlow {
         }
     }
     var title: String {
+        if case .confirmAdd(let name) = state { return "Add \(name) to your Apple Account?" }
         if let replacing { return "Update \(replacing.name)" }
         return selected.map { "Install \($0.name)" } ?? "Install an IPA"
     }
@@ -142,6 +145,7 @@ final class InstallationFlow {
         case .idle: return "Ready"
         case .preparing(let step): return step
         case .needsSetup: return "Setup required"
+        case .confirmAdd: return "Waiting for your answer"
         case .downloading: return "Downloading from Apple"
         case .reading: return "Validating package"
         case .decrypting, .converting: return "Preparing app"
@@ -303,6 +307,13 @@ final class InstallationFlow {
         start()
     }
 
+    /// Remembers the yes and starts the request again, which now adds the app.
+    func addApp() {
+        guard !busy, case .confirmAdd = state else { return }
+        AddAppApproval().remember()
+        start()
+    }
+
     private func runStore(_ app: StoreApp) async throws {
         guard let origin, case .store(_, let appID) = origin else { return }
         // An update starts from the installed app, without the store's listing; ask for its size so
@@ -321,8 +332,8 @@ final class InstallationFlow {
         state = .downloading(app.name)
         guard let provider = preparation.ipatool else { throw AcquisitionError.missingHelper }
         do {
-            try await download(appID: appID, bundleID: app.bundleID, provider: provider, to: package.url,
-                               name: app.name, storefront: app.storefront)
+            guard try await download(appID: appID, bundleID: app.bundleID, provider: provider, to: package.url,
+                                     name: app.name, storefront: app.storefront) else { return }
         } catch AcquisitionError.appUnavailable where reviewedVersion == nil {
             try await appStoreFallback(app)
             return
@@ -336,9 +347,10 @@ final class InstallationFlow {
     }
 
     /// A missing license is obtained for a free app, then the download is retried once. A paid app is
-    /// left to the App Store unless the account already owns it.
+    /// left to the App Store unless the account already owns it. Returns false, with nothing added or
+    /// downloaded, when the person has to be asked first.
     private func download(appID: Int64, bundleID: String, provider: AppleAcquisition,
-                          to destination: URL, name: String, storefront: Storefront) async throws {
+                          to destination: URL, name: String, storefront: Storefront) async throws -> Bool {
         let operationID = currentReceipt?.id
         func attempt() async throws {
             try await background {
@@ -360,6 +372,10 @@ final class InstallationFlow {
             }
             switch LicensePolicy(price: app.details.priceValue) {
             case .free:
+                guard AddAppApproval().given else {
+                    state = .confirmAdd(name)
+                    return false
+                }
                 state = .preparing("This app is free. Luna is adding it to your account…")
                 try await background { try provider.purchase(appID: appID, bundleID: bundleID, preferPad: true) }
                 state = .downloading(name)
@@ -370,6 +386,7 @@ final class InstallationFlow {
                 throw AcquisitionError.priceUnknown
             }
         }
+        return true
     }
 
     private func runLocal(_ url: URL) async throws {
@@ -765,6 +782,7 @@ final class InstallationFlow {
             receipt.stage = "stopped before installation"
             switch state {
             case .needsSetup: receipt.outcome = "setup required"
+            case .confirmAdd: receipt.outcome = "approval needed"
             case .appStore:
                 receipt.stage = "App Store handoff"
                 receipt.outcome = "finish in App Store"
@@ -824,7 +842,7 @@ final class InstallationFlow {
 
     private func storeURL(for error: Error) -> URL? {
         guard let acquisition = error as? AcquisitionError,
-              [.paidApp, .priceUnknown, .license].contains(acquisition) else { return nil }
+              [.paidApp, .priceUnknown, .license, .terms].contains(acquisition) else { return nil }
         if let selected { return selected.storeURL }
         if case .store(let app, _) = origin { return app.storeURL }
         return nil

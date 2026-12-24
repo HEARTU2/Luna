@@ -8,7 +8,7 @@ its versioned [GitHub release](https://github.com/HEARTU2/Luna/releases).
 
 ## Included tools
 
-Luna includes ipatool 2.8.1 and UnfairPlay 0.4.0. The app stores each helper's top-level
+Luna includes ipatool 2.8.3 and UnfairPlay 0.4.0. The app stores each helper's top-level
 MIT license beside the corresponding binary in `Contents/Resources/Helpers`. Luna verifies
 the pinned archive, binary, and license digests during its build and checks the helper before use.
 

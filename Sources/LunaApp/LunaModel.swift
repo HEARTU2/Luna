@@ -831,7 +831,7 @@ final class LunaModel {
         case "installation confirmed", "replacement confirmed":
             kind = .completed
             message = "Luna verified the installed app bundle."
-        case "setup required", "finish in App Store":
+        case "setup required", "approval needed", "finish in App Store":
             kind = .attention
             message = "Open Luna to continue the operation."
         default:

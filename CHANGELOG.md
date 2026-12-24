@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1 (16) · more dependable downloads and sign-in
+
+- **Downloads are more dependable.** Luna now includes `ipatool` 2.8.3, and tries again by itself
+  after a brief network or Apple service failure.
+- A wrong verification code can be typed again without starting sign-in over.
+- After an update, macOS asks once whether the new `ipatool` may use the Keychain. Luna waits for the
+  answer and explains the window, instead of reporting a connection problem.
+- Clearer messages for new App Store terms and paid apps. Luna asks once before it adds a free app to
+  your account.
+
 ## 1.2.0 (15) · apps that open on more Macs, guided setup, progress bars
 
 This release is about two things friends hit on new Macs: setup that stopped at "couldn't read this

@@ -91,8 +91,9 @@ struct AccountSignInView: View {
             switch kind {
             case "code":
                 code = ""
-                // A second code usually means the pop-up didn't work, so show the Settings route.
-                if preparation.codeRequests > 1 { showCodeHelp = true }
+                // A second code usually means the pop-up didn't work, so show the Settings route. After a
+                // mistyped one the person has the pop-up, so the message is enough.
+                if preparation.codeRequests > 1, !preparation.codeWasWrong { showCodeHelp = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { focus = .code }
             case "done", "working":
                 showCodeHelp = false
@@ -315,7 +316,7 @@ struct AccountSignInView: View {
         switch progress {
         case .starting: "Contacting Apple…"
         case .preparing: "Setting up sign-in on this Mac…"
-        case .verifying, .needsCode: "Checking with Apple…"
+        case .verifying, .needsCode, .wrongCode: "Checking with Apple…"
         }
     }
 
@@ -325,17 +326,23 @@ struct AccountSignInView: View {
             "Still working. This one-time setup can take up to several minutes on a slow connection. You can keep this window open and use other apps."
         case .preparing:
             "The first sign-in on a Mac prepares a secure identity with Apple. It can take a minute or two and only happens once."
-        case .starting where elapsed > 30, .verifying where elapsed > 30, .needsCode where elapsed > 30:
+        case .starting where elapsed > 30, .verifying where elapsed > 30, .needsCode where elapsed > 30,
+             .wrongCode where elapsed > 30:
             "Apple is taking longer than usual. Luna keeps waiting and tells you if something goes wrong."
         case .starting:
             "Sending your email and password to Apple."
-        case .verifying, .needsCode:
+        case .verifying, .needsCode, .wrongCode:
             "Confirming your sign-in and saving it in your Keychain. If macOS asks whether ipatool may use the Keychain, choose Always Allow."
         }
     }
 
     private func codeStep(since: Date) -> some View {
         VStack(alignment: .leading, spacing: 14) {
+            if preparation.codeWasWrong {
+                Label("That code wasn’t right. Enter the newest code.", systemImage: "exclamationmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            }
             CodeField(code: $code, focus: $focus, submit: submitCode)
             CodeFirstNotice()
             TimelineView(.periodic(from: since, by: 5)) { context in
@@ -359,7 +366,7 @@ struct AccountSignInView: View {
                                 .controlSize(.small)
                         }
                     }
-                    if waited > 45 || preparation.codeRequests > 1 {
+                    if waited > 45 || (preparation.codeRequests > 1 && !preparation.codeWasWrong) {
                         Label("Sure the details are right? You can get a code yourself in Settings. It works just as well.",
                               systemImage: "hand.point.right")
                             .foregroundStyle(.secondary)

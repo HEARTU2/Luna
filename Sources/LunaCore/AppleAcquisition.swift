@@ -4,21 +4,23 @@ import Foundation
 
 public enum AcquisitionError: LocalizedError, Equatable {
     case missingHelper, unverifiedHelper, unavailable, timeout, signIn, license, paidApp, priceUnknown
-    case appUnavailable, storage
+    case appUnavailable, storage, terms, keychain
     case network, appleService, rateLimited, dependency
     case lowSpace(needed: Int64)
 
     public var errorDescription: String? {
         switch self {
-        case .missingHelper: "Select the official ipatool 2.8.1 executable to connect an Apple Account."
-        case .unverifiedHelper: "This executable doesn’t match the reviewed ipatool 2.8.1 Apple silicon release. Choose the official release build."
-        case .unavailable: "ipatool couldn’t complete the Apple request. Check your connection and retry, or choose an authorized IPA."
+        case .missingHelper: "Select the official ipatool \(HelperTool.ipatool.version) executable to connect an Apple Account."
+        case .unverifiedHelper: "This executable doesn’t match the reviewed ipatool \(HelperTool.ipatool.version) Apple silicon release. Choose the official release build."
+        case .unavailable: "Luna couldn’t complete the request with Apple. Check your connection and try again."
         case .timeout: "The Apple request timed out or stopped making progress. Retry on a stable connection."
         case .signIn: "The Apple Account session is missing or expired. Connect your account again, then retry."
         case .license: "Apple wouldn’t obtain a license for this app. Check the account, price and storefront, then try again."
         case .paidApp: "This is a paid app and the account doesn’t own it. Buy it in the App Store, then try again."
         case .priceUnknown: "Apple didn’t confirm the price. Open the App Store to check it, then try again."
         case .appUnavailable: "Apple couldn’t find this app in the connected account’s storefront. Check that the storefront matches the listing."
+        case .terms: "Apple has new App Store terms. Open the App Store, accept them, then try again."
+        case .keychain: "Luna couldn’t read your saved sign-in. Check again. If macOS asks about ipatool and the Keychain, enter your Mac password and choose Always Allow."
         case .storage: "The download ran out of disk space. Free up space and try again."
         case .network: "The connection to Apple failed. Check your network and try again."
         case .appleService: "Apple’s service returned an error. Wait and try again."
@@ -31,9 +33,9 @@ public enum AcquisitionError: LocalizedError, Equatable {
 }
 
 public struct AppleAcquisition: Sendable {
-    public static let version = "2.8.1"
-    public static let releasePage = URL(string: "https://github.com/majd/ipatool/releases/tag/v2.8.1")!
-    public static let pinnedDigest = "3c84c92cb2fd9d733763decaae96b4199d394d03f0e299e600d16ae894f24b53"
+    public static let version = HelperTool.ipatool.version
+    public static let releasePage = URL(string: "https://github.com/majd/ipatool/releases/tag/v\(version)")!
+    public static let pinnedDigest = HelperTool.ipatool.binaryDigest
 
     public enum AccountStatus: Sendable, Equatable {
         case storedSession, needsSignIn
@@ -41,13 +43,17 @@ public struct AppleAcquisition: Sendable {
 
     public let executable: URL
     private let check: @Sendable (URL) throws -> Void
+    /// The wait before each quiet retry of a download or purchase.
+    let retryDelays: [Duration]
 
     public init(executable: URL) {
         self.init(executable: executable, check: { _ = try Self.verify($0) })
     }
 
-    init(executable: URL, check: @escaping @Sendable (URL) throws -> Void) {
+    init(executable: URL, retryDelays: [Duration] = [.seconds(2), .seconds(5)],
+         check: @escaping @Sendable (URL) throws -> Void) {
         self.executable = executable.resolvingSymlinksInPath()
+        self.retryDelays = retryDelays
         self.check = check
     }
 
@@ -124,9 +130,21 @@ public struct AppleAcquisition: Sendable {
         return (usable ? identifier : "en_US") + ".UTF-8"
     }
 
-    public func accountStatus() throws -> AccountStatus {
+    /// After an update macOS asks whether the new ipatool may use the Keychain. Stopping ipatool while the
+    /// person types their Mac password would lose the answer, so Luna waits as long as that can take.
+    static let answerLimit = Duration.seconds(5 * 60)
+
+    public func accountStatus() throws -> AccountStatus { try accountStatus(limit: Self.answerLimit) }
+
+    func accountStatus(limit: Duration) throws -> AccountStatus {
         try check(executable)
-        let response = try run(["auth", "info"], limits: Limits(total: .seconds(15)))
+        let response: Result
+        do {
+            response = try run(["auth", "info"], limits: Limits(total: limit))
+        } catch AcquisitionError.timeout {
+            // It only reads the saved session, so the wait was for the Keychain and not the network.
+            throw AcquisitionError.keychain
+        }
         if response.success { return .storedSession }
         if response.failure == .signIn { return .needsSignIn }
         throw response.failure
@@ -161,12 +179,14 @@ public struct AppleAcquisition: Sendable {
         let command = ["download", "--app-id", String(appID), "--bundle-identifier", bundleID,
                        "--output", destination.path, "--platform"]
         let primary = preferPad ? "ipad" : "iphone"
-        var result = try run(command + [primary], limits: limits, destination: destination, progress: progress)
-        if result.failure == .appUnavailable && !FileManager.default.fileExists(atPath: destination.path) {
-            result = try run(command + [preferPad ? "iphone" : "ipad"], limits: limits,
-                             destination: destination, progress: progress)
+        try retrying {
+            var result = try run(command + [primary], limits: limits, destination: destination, progress: progress)
+            if result.failure == .appUnavailable && !FileManager.default.fileExists(atPath: destination.path) {
+                result = try run(command + [preferPad ? "iphone" : "ipad"], limits: limits,
+                                 destination: destination, progress: progress)
+            }
+            guard result.success, FileManager.default.fileExists(atPath: destination.path) else { throw result.failure }
         }
-        guard result.success, FileManager.default.fileExists(atPath: destination.path) else { throw result.failure }
     }
 
     /// Obtains a store license for an app with the existing account. Free apps are added to the
@@ -176,11 +196,39 @@ public struct AppleAcquisition: Sendable {
         try check(executable)
         let command = ["purchase", "--app-id", String(appID), "--bundle-identifier", bundleID, "--platform"]
         let primary = preferPad ? "ipad" : "iphone"
-        var result = try run(command + [primary], limits: Limits(total: .seconds(3 * 60)))
-        if result.failure == .appUnavailable {
-            result = try run(command + [preferPad ? "iphone" : "ipad"], limits: Limits(total: .seconds(3 * 60)))
+        try retrying {
+            var result = try run(command + [primary], limits: Limits(total: .seconds(3 * 60)))
+            if result.failure == .appUnavailable {
+                result = try run(command + [preferPad ? "iphone" : "ipad"], limits: Limits(total: .seconds(3 * 60)))
+            }
+            guard result.success else { throw result.failure }
         }
-        guard result.success else { throw result.failure }
+    }
+
+    /// A download that stopped making progress, kept apart from one that ran past its overall deadline.
+    private struct Stalled: Error {}
+
+    /// A dropped connection or a hiccup at Apple usually passes, so the request is made again before
+    /// Luna reports it. Nothing else is repeated. A stall already took minutes, so it gets one retry.
+    private func retrying(_ attempt: () throws -> Void) throws {
+        var delays = retryDelays[...]
+        var stalled = false
+        while true {
+            do {
+                return try attempt()
+            } catch {
+                let passing = error is Stalled ? !stalled : [.network, .appleService].contains(error as? AcquisitionError)
+                stalled = stalled || error is Stalled
+                guard passing, let delay = delays.popFirst() else {
+                    throw error is Stalled ? AcquisitionError.timeout : error
+                }
+                let end = SuspendingClock.now.advanced(by: delay)
+                while SuspendingClock.now < end {
+                    try Task.checkCancellation()
+                    usleep(50_000)
+                }
+            }
+        }
     }
 
     private struct Result {
@@ -232,9 +280,8 @@ public struct AppleAcquisition: Sendable {
         while true {
             try Task.checkCancellation()
             let now = SuspendingClock.now
-            guard now < deadline, limits.stall.map({ now < lastActivity.advanced(by: $0) }) ?? true else {
-                throw AcquisitionError.timeout
-            }
+            guard now < deadline else { throw AcquisitionError.timeout }
+            if let stall = limits.stall, now >= lastActivity.advanced(by: stall) { throw Stalled() }
             let count = read(fd, &buffer, buffer.count)
             if count > 0 {
                 guard output.count + count <= 65_536 else { throw AcquisitionError.unavailable }
@@ -272,6 +319,9 @@ public struct AppleAcquisition: Sendable {
             let detail = error.lowercased()
             if detail.contains("no space left on device") || detail.contains("disk quota exceeded") {
                 failure = .storage
+            } else if detail.contains("failed to accept app store terms") || detail.contains("requires terms acceptance") {
+                // Before the license and sign-in words, which these messages can also carry.
+                failure = .terms
             } else if detail.contains("license") || detail.contains("purchase required") {
                 failure = .license
             } else if ["failed to get account", "password token", "not logged in", "unauthorized",
@@ -283,10 +333,16 @@ public struct AppleAcquisition: Sendable {
                 failure = .appUnavailable
             } else if detail.contains("too many requests") || detail.range(of: #"\b429\b"#, options: .regularExpression) != nil {
                 failure = .rateLimited
-            } else if ["no such host", "network is unreachable", "connection refused", "connection reset", "tls handshake timeout"].contains(where: detail.contains) {
-                failure = .network
-            } else if detail.contains("service unavailable") || detail.contains("bad gateway") || detail.contains("gateway timeout") {
+            } else if detail.contains("purchasing paid apps is not supported") {
+                failure = .paidApp
+            } else if ["temporarily unavailable", "service unavailable", "bad gateway", "gateway timeout"]
+                        .contains(where: detail.contains) {
+                // Before the network words: a gateway timeout is Apple's end.
                 failure = .appleService
+            } else if ["no such host", "network is unreachable", "connection refused", "connection reset",
+                       "timeout", "context deadline exceeded"].contains(where: detail.contains) ||
+                        detail.range(of: #"\beof\b"#, options: .regularExpression) != nil {
+                failure = .network
             }
         }
         return Result(success: success && status == 0, failure: failure)
