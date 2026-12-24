@@ -91,8 +91,9 @@ struct AccountSignInView: View {
             switch kind {
             case "code":
                 code = ""
-                // A second code usually means the pop-up didn't work, so show the Settings route.
-                if preparation.codeRequests > 1 { showCodeHelp = true }
+                // A second code usually means the pop-up didn't work, so show the Settings route. After a
+                // mistyped one the person has the pop-up, so the message is enough.
+                if preparation.codeRequests > 1, !preparation.codeWasWrong { showCodeHelp = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { focus = .code }
             case "done", "working":
                 showCodeHelp = false
@@ -365,7 +366,7 @@ struct AccountSignInView: View {
                                 .controlSize(.small)
                         }
                     }
-                    if waited > 45 || preparation.codeRequests > 1 {
+                    if waited > 45 || (preparation.codeRequests > 1 && !preparation.codeWasWrong) {
                         Label("Sure the details are right? You can get a code yourself in Settings. It works just as well.",
                               systemImage: "hand.point.right")
                             .foregroundStyle(.secondary)
