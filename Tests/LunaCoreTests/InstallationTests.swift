@@ -263,8 +263,8 @@ private let legacyLocal = extra(0x5855, payload: Data(repeating: 0, count: 12))
 
     let slow = try provider("while :; do :; done")
     let request = Task.detached { try slow.accountStatus() }
-    try await Task.sleep(for: .milliseconds(100))
-    request.cancel()
+    // Not from a task: on a Mac with few cores the blocking tests can hold every thread tasks run on.
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { request.cancel() }
     await #expect(throws: CancellationError.self) { try await request.value }
 }
 
