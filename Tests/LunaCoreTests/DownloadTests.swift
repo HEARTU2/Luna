@@ -139,10 +139,13 @@ func aSignInFailureIsNotRetried(message: String, failure: AcquisitionError) thro
     let fake = try CountingHelper(refuse("network is unreachable"))
     defer { fake.remove() }
     let request = Task.detached { try fake.download(delays: [.seconds(600)]) }
-    for _ in 0..<500 where fake.count == 0 { try await Task.sleep(for: .milliseconds(10)) }
-    // The helper has run; give Luna a moment to read its answer and start waiting.
-    try await Task.sleep(for: .milliseconds(500))
-    request.cancel()
+    // On its own thread: other tests can hold every thread tasks run on.
+    Thread.detachNewThread {
+        for _ in 0..<500 where fake.count == 0 { usleep(10_000) }
+        // The helper has run; give Luna a moment to read its answer and start waiting.
+        usleep(500_000)
+        request.cancel()
+    }
     await #expect(throws: CancellationError.self) { try await request.value }
     #expect(fake.count == 1)
 }

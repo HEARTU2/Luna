@@ -312,15 +312,17 @@ private let legacyLocal = extra(0x5855, payload: Data(repeating: 0, count: 12))
     let request = Task.detached {
         try provider.download(appID: 123, bundleID: bundleID, to: destination, preferPad: true)
     }
-    var processID: pid_t?
-    for _ in 0..<500 where processID == nil {
-        try await Task.sleep(for: .milliseconds(10))
-        let text = try? String(contentsOf: processFile, encoding: .utf8)
-        if let text, text.hasSuffix("\n") { processID = pid_t(text.dropLast()) }
+    @Sendable func processID() -> pid_t? {
+        guard let text = try? String(contentsOf: processFile, encoding: .utf8), text.hasSuffix("\n") else { return nil }
+        return pid_t(text.dropLast())
     }
-    let running = try #require(processID)
-    request.cancel()
+    // On its own thread: other tests can hold every thread tasks run on.
+    Thread.detachNewThread {
+        for _ in 0..<500 where processID() == nil { usleep(10_000) }
+        request.cancel()
+    }
     await #expect(throws: CancellationError.self) { try await request.value }
+    let running = try #require(processID())
     let status = kill(running, 0)
     let code = errno
     #expect(status == -1 && code == ESRCH)
