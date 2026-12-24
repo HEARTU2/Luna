@@ -274,13 +274,13 @@ private let legacyLocal = extra(0x5855, payload: Data(repeating: 0, count: 12))
             ("lookup?id=1440147: dial tcp: no such host", .network),
             ("too many requests", .rateLimited),
             ("service unavailable", .appleService),
-            ("unexpected EOF after 54012 bytes", .unavailable),
+            ("unexpected EOF after 54012 bytes", .network),
         ]
         for (message, failure) in cases {
             let json = #"{"error":"\#(message)","success":false}"#
             try Data("#!/bin/sh\nprintf '%s\\n' '\(json)' >&2\nexit 1\n".utf8).write(to: helper)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
-            let provider = AppleAcquisition(executable: helper, check: { _ in })
+            let provider = AppleAcquisition(executable: helper, retryDelays: [], check: { _ in })
             #expect(throws: failure) {
                 try provider.download(appID: 123, bundleID: bundleID, to: destination, preferPad: true)
             }

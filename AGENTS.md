@@ -16,7 +16,7 @@ silicon. Read [Architecture](docs/ARCHITECTURE.md) before changing behavior.
 - There is one install path: download the store package with ipatool, prepare it with UnfairPlay
   (decrypt, then ad-hoc sign a Mac app), install it into Applications and confirm the copy. Do not
   reintroduce a route chooser, a publisher-consent gate or a device-license refusal.
-- The pinned helpers are third-party release binaries verified by SHA-256 (ipatool 2.8.1,
+- The pinned helpers are third-party release binaries verified by SHA-256 (ipatool 2.8.3,
   UnfairPlay 0.4.0). Update the version, the digests (archive, binary and license) and the tests together. Both ship inside the app; the build fetches them and `Helpers.prepare` installs a private copy from them. UnfairPlay runs setup,
   decrypt and convert as the user. `EnrollmentExport`, started only by **Create Enrollment…**, is the one
   request for administrator access; a test keeps it the only one. Its design is in the

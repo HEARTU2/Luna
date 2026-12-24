@@ -22,10 +22,10 @@ Protection or any other protection, and Luna doesn't ask you to.
 3. Open Terminal, go to the folder that holds both files and run:
 
    ```sh
-   shasum -a 256 -c Luna-1.2.0.dmg.sha256
+   shasum -a 256 -c Luna-1.2.1.dmg.sha256
    ```
 
-   It prints `Luna-1.2.0.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
+   It prints `Luna-1.2.1.dmg: OK`. Use the version you downloaded. If it prints anything else, delete
    both files and download them again.
 
 ## Install

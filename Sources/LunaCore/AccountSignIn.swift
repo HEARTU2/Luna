@@ -11,6 +11,8 @@ public enum SignInProgress: Sendable, Equatable {
     case verifying
     /// Apple asked for a two-factor code.
     case needsCode
+    /// Apple didn't accept the last code, and ipatool is asking for another.
+    case wrongCode
 }
 
 /// Why a sign-in didn't finish, in terms a person can act on.
@@ -180,7 +182,8 @@ extension SignInFailure: LocalizedError {
         let detail = message.lowercased()
         func has(_ fragments: String...) -> Bool { fragments.contains(where: detail.contains) }
 
-        if has("did not complete verification", "invalid 2fa", "invalid or expired", "fresh 2fa code") {
+        if has("did not complete verification", "invalid 2fa", "invalid or expired", "fresh 2fa code",
+               "auth code is required") {
             return .codeRejected
         }
         if has("2fa code must contain") { return .codeFormat }
@@ -359,6 +362,7 @@ public struct AccountSignIn: Sendable {
         var deadline = ContinuousClock.now.advanced(by: limits.preparation)
         var sentPassword = false
         var sentEmail = false
+        var sentCode = false
         var result: Result?
         var lastError: String?
 
@@ -382,11 +386,13 @@ public struct AccountSignIn: Sendable {
                 case .emailPrompt:
                     throw SignInFailure.incorrectCredentials(appleMessage: nil)
                 case .codePrompt:
-                    progress(.needsCode)
+                    // A second prompt in one run means the code before it was wrong.
+                    progress(sentCode ? .wrongCode : .needsCode)
                     guard let entered = try await waitForCode(code) else { throw CancellationError() }
                     let digits = entered.filter(\.isNumber)
                     guard digits.count == 6 else { throw SignInFailure.codeFormat }
                     try terminal.writeSecret(digits)
+                    sentCode = true
                     progress(.verifying)
                     deadline = ContinuousClock.now.advanced(by: limits.verification)
                 case .preparing:

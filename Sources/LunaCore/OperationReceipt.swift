@@ -53,6 +53,7 @@ public struct OperationReceipt: Codable, Sendable {
         return switch (stage, outcome) {
         case ("confirmed", "installation confirmed"), ("confirmed", "replacement confirmed"),
              (Self.stoppedStage, "cancelled"), (Self.stoppedStage, "failed"), (Self.stoppedStage, "setup required"),
+             (Self.stoppedStage, "approval needed"),
              (Self.restoredStage, "failed"), ("App Store handoff", "finish in App Store"):
             false
         default:

@@ -45,10 +45,10 @@ public struct HelperTool: Sendable, Equatable {
     public static let ipatool = HelperTool(
         id: "ipatool",
         displayName: "ipatool",
-        version: "2.8.1",
-        archiveMember: "bin/ipatool-2.8.1-macos-arm64",
-        archiveDigest: "3ad673375ea6bc479df0340df03950c3f6669ab554466b05e4bb99b3369d0dd2",
-        binaryDigest: "3c84c92cb2fd9d733763decaae96b4199d394d03f0e299e600d16ae894f24b53"
+        version: "2.8.3",
+        archiveMember: "bin/ipatool-2.8.3-macos-arm64",
+        archiveDigest: "289900f27cad996739d1a7a4e093f4d1729560ee5392612ba161933b97e4aef0",
+        binaryDigest: "0f613f01aefd9279cfea78ee406fa73d0e5445248da2673c4676d4d3a7063393"
     )
 
     public static let unfairplay = HelperTool(

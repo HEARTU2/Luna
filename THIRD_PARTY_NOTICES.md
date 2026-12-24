@@ -8,7 +8,7 @@ exact versions, source copyright lines, license and notice texts, and SHA-256 ch
 
 | Component | License and attribution | Source |
 | --- | --- | --- |
-| ipatool 2.8.1, macOS arm64 | MIT, © 2021 Majd Alfhaily. The release binary contains Go, linked modules, and an embedded SDK payload, described below. | [Tagged license](LICENSES/ipatool-2.8.1/LICENSE) and [upstream release](https://github.com/majd/ipatool/releases/tag/v2.8.1) |
+| ipatool 2.8.3, macOS arm64 | MIT, © 2021 Majd Alfhaily. The release binary contains Go, linked modules, and an embedded SDK payload, described below. | [Tagged license](LICENSES/ipatool-2.8.3/LICENSE) and [upstream release](https://github.com/majd/ipatool/releases/tag/v2.8.3) |
 | UnfairPlay 0.4.0, Darwin arm64 | MIT, © 2021 Majd Alfhaily in the top-level text. UnfairPlay's notice also credits the ipatool project and the DrWhax fork through commit `60208cf`, SideChannelMarvels' Apache-2.0 DarkPhoenix, and Josh Daneshrad's MIT-licensed macOSFairFree. Adaptation revisions for DarkPhoenix and macOSFairFree are unspecified in the tagged notice. | [Tagged license](LICENSES/unfairplay-0.4.0/LICENSE), [NOTICE](LICENSES/unfairplay-0.4.0/NOTICE), [DarkPhoenix license](LICENSES/unfairplay-0.4.0/LICENSE-DARKPHOENIX.txt), [macOSFairFree license](LICENSES/unfairplay-0.4.0/LICENSE-MACOSFAIRFREE.txt), and [upstream release](https://github.com/DrWhax/unfairplay/releases/tag/v0.4.0) |
 | Go runtimes | BSD-3-Clause, © The Go Authors. ipatool contains Go 1.26.5 and UnfairPlay contains Go 1.26.0. | [Go 1.26.5 license and patent grant](LICENSES/go1.26.5/) and [Go 1.26.0 license and patent grant](LICENSES/go1.26.0/) |
 
@@ -36,12 +36,10 @@ notices at file level when assembling a binary notice set.
 
 ## Binary provenance and source availability
 
-The helper binaries and top-level licenses match Luna's SHA-256 pins. The bundled ipatool is
-byte-identical to the upstream macOS arm64 build artifact for revision
-`3e84853e2e5d60540a5022b64895d496910144eb`. That build job checked out the release tag and
-generated two Windows executables in the source directory before building for macOS. Those
-untracked outputs account for a dirty checkout without requiring source changes. The recorded
-Go module checksums match the upstream module archives. [Upstream release run](https://github.com/majd/ipatool/actions/runs/43121304528/job/130867029755) · [Tagged workflow](https://github.com/majd/ipatool/blob/v2.8.1/.github/workflows/release.yml)
+The helper binaries and top-level licenses match Luna's SHA-256 pins. The bundled ipatool is the
+upstream macOS arm64 release binary, built from revision
+`6a06ec4f3238f63b127b6bea27fc1af35348582e`. The Go module checksums recorded in it are those in the
+tagged `go.sum`. [Upstream release run](https://github.com/majd/ipatool/actions/runs/50861251608) · [Tagged workflow](https://github.com/majd/ipatool/blob/v2.8.3/.github/workflows/release.yml)
 
 Each release's `Luna-<version>-helper-source.zip` contains the versioned archives below with checksums.
 Recipients can also download them directly.

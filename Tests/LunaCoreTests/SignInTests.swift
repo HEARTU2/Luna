@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import LunaCore
 
-/// A stand-in for ipatool that prints the real 2.8.1 prompts on its terminal.
+/// A stand-in for ipatool that prints the real 2.8.3 prompts on its terminal.
 private struct FakeHelper {
     let folder: URL
     var executable: URL { folder.appendingPathComponent("ipatool") }
@@ -40,6 +40,19 @@ private final class Recorder: @unchecked Sendable {
     private var steps: [SignInProgress] = []
     func add(_ step: SignInProgress) { lock.withLock { steps.append(step) } }
     var all: [SignInProgress] { lock.withLock { steps } }
+}
+
+private final class Codes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String]
+    private(set) var asked = 0
+    init(_ values: [String]) { self.values = values }
+    func next() -> String? {
+        lock.withLock {
+            asked += 1
+            return values.isEmpty ? nil : values.removeFirst()
+        }
+    }
 }
 
 private let password = "correct horse battery"
@@ -146,6 +159,34 @@ private func passwordStep(_ fake: FakeHelper) -> String {
         try await fake.signIn().run(email: "person@example.invalid", password: password,
                                     progress: { _ in }, code: { "12345" })
     }
+}
+
+@Test func aWrongCodeAsksForAnotherCodeInTheSameSession() async throws {
+    let fake = try FakeHelper("""
+    printf 'enter password: '
+    IFS= read -r secret
+    printf 'enter 2FA code: '
+    IFS= read -r code
+    printf 'invalid 2FA code, please try again: '
+    IFS= read -r code
+    if [ "$code" = "222222" ]; then
+        printf '%s\\n' '{"level":"info","name":"Test Person","success":true}'
+    else
+        printf '%s\\n' '{"level":"error","error":"invalid or expired 2FA code","success":false}'
+        exit 1
+    fi
+    """)
+    defer { fake.remove() }
+    let recorder = Recorder()
+    let codes = Codes(["111111", "222222"])
+    let result = try await fake.signIn().run(email: "person@example.invalid", password: password,
+                                             progress: recorder.add, code: { codes.next() })
+    #expect(result.name == "Test Person")
+    #expect(codes.asked == 2)
+    let prompts = recorder.all.filter { $0 == .needsCode || $0 == .wrongCode }
+    #expect(prompts == [.needsCode, .wrongCode])
+    // After its last try ipatool can report that a code is still wanted.
+    #expect(SignInFailure.classify("auth code is required") == .codeRejected)
 }
 
 @Test func cancellingAtTheCodeStepStopsIpatool() async throws {

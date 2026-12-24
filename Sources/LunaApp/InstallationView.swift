@@ -42,6 +42,13 @@ struct InstallationView: View {
             Button("Continue") { flow.resume() }
                 .buttonStyle(.borderedProminent)
                 .disabled(!preparation.isReady)
+        case .confirmAdd:
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button("Read Terms") { NSWorkspace.shared.open(AddAppApproval.termsPage) }
+            Button("Add App") { flow.addApp() }
+                .buttonStyle(.borderedProminent)
+                .disabled(flow.busy)
         case .message(let failure):
             if flow.busy {
                 Button("Stop", role: .cancel) { flow.cancel() }
@@ -80,6 +87,8 @@ struct InstallationView: View {
             progress(text)
         case .needsSetup:
             PreparationView(preparation: preparation, compact: true)
+        case .confirmAdd:
+            Text("This free app will be added to your purchases. If Apple has updated its App Store terms, adding an app also accepts them. Luna asks only once.")
         case .downloading(let name):
             progress("Downloading \(name) from Apple…")
         case .reading:
