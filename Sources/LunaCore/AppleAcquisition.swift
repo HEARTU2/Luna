@@ -4,7 +4,7 @@ import Foundation
 
 public enum AcquisitionError: LocalizedError, Equatable {
     case missingHelper, unverifiedHelper, unavailable, timeout, signIn, license, paidApp, priceUnknown
-    case appUnavailable, storage, terms
+    case appUnavailable, storage, terms, keychain
     case network, appleService, rateLimited, dependency
     case lowSpace(needed: Int64)
 
@@ -20,6 +20,7 @@ public enum AcquisitionError: LocalizedError, Equatable {
         case .priceUnknown: "Apple didn’t confirm the price. Open the App Store to check it, then try again."
         case .appUnavailable: "Apple couldn’t find this app in the connected account’s storefront. Check that the storefront matches the listing."
         case .terms: "Apple has new App Store terms. Open the App Store, accept them, then try again."
+        case .keychain: "Luna couldn’t read your saved sign-in. Check again. If macOS asks about ipatool and the Keychain, enter your Mac password and choose Always Allow."
         case .storage: "The download ran out of disk space. Free up space and try again."
         case .network: "The connection to Apple failed. Check your network and try again."
         case .appleService: "Apple’s service returned an error. Wait and try again."
@@ -129,9 +130,21 @@ public struct AppleAcquisition: Sendable {
         return (usable ? identifier : "en_US") + ".UTF-8"
     }
 
-    public func accountStatus() throws -> AccountStatus {
+    /// After an update macOS asks whether the new ipatool may use the Keychain. Stopping ipatool while the
+    /// person types their Mac password would lose the answer, so Luna waits as long as that can take.
+    static let answerLimit = Duration.seconds(5 * 60)
+
+    public func accountStatus() throws -> AccountStatus { try accountStatus(limit: Self.answerLimit) }
+
+    func accountStatus(limit: Duration) throws -> AccountStatus {
         try check(executable)
-        let response = try run(["auth", "info"], limits: Limits(total: .seconds(15)))
+        let response: Result
+        do {
+            response = try run(["auth", "info"], limits: Limits(total: limit))
+        } catch AcquisitionError.timeout {
+            // It only reads the saved session, so the wait was for the Keychain and not the network.
+            throw AcquisitionError.keychain
+        }
         if response.success { return .storedSession }
         if response.failure == .signIn { return .needsSignIn }
         throw response.failure

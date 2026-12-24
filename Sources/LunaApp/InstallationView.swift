@@ -85,6 +85,9 @@ struct InstallationView: View {
             EmptyView()
         case .preparing(let text):
             progress(text)
+            if preparation.accountCheckIsSlow {
+                Text(PreparationModel.keychainHint).foregroundStyle(.secondary)
+            }
         case .needsSetup:
             PreparationView(preparation: preparation, compact: true)
         case .confirmAdd:

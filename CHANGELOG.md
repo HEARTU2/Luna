@@ -5,6 +5,8 @@
 - **Downloads are more dependable.** Luna now includes `ipatool` 2.8.3, and tries again by itself
   after a brief network or Apple service failure.
 - A wrong verification code can be typed again without starting sign-in over.
+- After an update, macOS asks once whether the new `ipatool` may use the Keychain. Luna waits for the
+  answer and explains the window, instead of reporting a connection problem.
 - Clearer messages for new App Store terms and paid apps. Luna asks once before it adds a free app to
   your account.
 

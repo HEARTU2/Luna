@@ -73,6 +73,9 @@ final class PreparationModel {
 
     var busy: Bool { task != nil || creatingEnrollment }
     private(set) var creatingEnrollment = false
+    /// The account check is probably waiting for an answer in macOS's Keychain window.
+    private(set) var accountCheckIsSlow = false
+    static let keychainHint = "If macOS asks about ipatool and the Keychain, enter your Mac password and choose Always Allow."
     var canCreateEnrollment: Bool {
         cannotInstallHere && tools[.unfairplay]?.isReady == true && (isFixture || unfairplay != nil) && !busy
     }
@@ -419,6 +422,16 @@ final class PreparationModel {
         accountCheck += 1
         let generation = accountCheck
         account = .checking
+        accountCheckIsSlow = false
+        // Reading the saved session is quick unless macOS is asking about the Keychain.
+        let slow = Task {
+            try await Task.sleep(for: .seconds(3))
+            if generation == accountCheck { accountCheckIsSlow = true }
+        }
+        defer {
+            slow.cancel()
+            if generation == accountCheck { accountCheckIsSlow = false }
+        }
         do {
             let status = try await background { try provider.accountStatus() }
             guard generation == accountCheck else { return account == .signedIn }

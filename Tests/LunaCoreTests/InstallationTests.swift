@@ -256,6 +256,11 @@ private let legacyLocal = extra(0x5855, payload: Data(repeating: 0, count: 12))
         try license.download(appID: 123, bundleID: bundleID, to: destination, preferPad: true)
     }
 
+    // Waiting for the person in the Keychain window isn't a connection problem, and gets minutes.
+    let waiting = try provider("exec sleep 30")
+    #expect(throws: AcquisitionError.keychain) { try waiting.accountStatus(limit: .milliseconds(300)) }
+    #expect(AppleAcquisition.answerLimit >= .seconds(180))
+
     let slow = try provider("while :; do :; done")
     let request = Task.detached { try slow.accountStatus() }
     try await Task.sleep(for: .milliseconds(100))

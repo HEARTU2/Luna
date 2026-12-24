@@ -29,6 +29,7 @@
 | Alerts stay off | Check Luna’s permission in macOS System Settings. Scheduled checks run while Luna is open. |
 | "Luna can’t see its releases" | Check access to the configured repository. If it requires authorization, review your read-only token in **Settings › Software Update**. See [Updating Luna](UPDATING.md). |
 | "GitHub rejected the saved token" | The token expired, was revoked or was pasted incompletely. Make a new one from the same page. |
+| macOS asks whether `ipatool` may use the Keychain after an update | The update includes a new `ipatool`, and your sign-in is saved in the Keychain. Enter your Mac password and choose **Always Allow**. |
 | macOS asks to let Luna use the Keychain after an update | Each ad-hoc build has a new signature. Choose **Always Allow**, or refuse and Luna checks without the token. |
 | No update alert appears | **Check for Luna updates automatically** may be off, the version may be skipped (**Alert Me Again** in Settings), or another sheet is open. **Luna › Check for Luna Updates…** always answers. |
 
